@@ -152,7 +152,7 @@ function computeStats(msgs) {
   const inc = (map, k) => map.set(k, (map.get(k) || 0) + 1);
   let words = 0, media = 0, deleted = 0, laugh = 0, prev = null, longest = null, waitFrom = null;
   let prevQ = false, edited = 0, questions = 0, linkTotal = 0, ses = null, bestSes = null;
-  const firstOf = new Map(), lastOf = new Map(), months = new Map(), mediaM = new Map(), gt = {};
+  const firstOf = new Map(), openOf = new Map(), lastOf = new Map(), months = new Map(), mediaM = new Map(), gt = {};
   const kinds = { photo: 0, video: 0, sticker: 0, other: 0 };
   // Sesi = rentetan pesan dengan jeda antar pesan <= 30 menit
   const closeSes = () => { if (ses && (!bestSes || ses.end - ses.start > bestSes.end - bestSes.start)) bestSes = ses; };
@@ -167,6 +167,7 @@ function computeStats(msgs) {
     wd[m.d.getDay()]++;
     const dk = dayNum(m.d), monthKey = m.d.getFullYear() * 12 + m.d.getMonth();
     if (!days.has(dk)) firstOf.set(dk, m.who);
+    if (m.d.getHours() >= 5 && !openOf.has(dk)) openOf.set(dk, m.who); // pembuka hari = chat pertama setelah jam 05.00
     lastOf.set(dk, m.who); // pesan terakhir di hari yang sama (patokan: pergantian hari)
     inc(days, dk);
     inc(months, monthKey);
@@ -219,7 +220,7 @@ function computeStats(msgs) {
     streak = Math.max(streak, run);
   }
   closeSes();
-  for (const w of firstOf.values()) P.get(w).first++;
+  for (const w of openOf.values()) P.get(w).first++;
   for (const w of lastOf.values()) P.get(w).last++;
   let silence = null;
   for (let i = 1; i < dn.length; i++) {
@@ -238,7 +239,7 @@ function computeStats(msgs) {
   const sorted = map => [...map.entries()].sort((a, b) => b[1] - a[1]);
   return {
     total: msgs.length, words, media, deleted, laugh, hours, wd, streak, days, longest,
-    edited, session: bestSes, silence, months, mediaM, kinds, linkTotal, questions, greet,
+    edited, openDays: openOf.size, session: bestSes, silence, months, mediaM, kinds, linkTotal, questions, greet,
     activeDays: days.size,
     spanDays: dn[dn.length - 1] - dn[0] + 1,
     first: msgs[0].d, last: msgs[msgs.length - 1].d,
@@ -471,23 +472,23 @@ function buildSlides(S, year) {
   }
 
   // Pembuka & penutup chat harian (patokan: hari kalender, 00.00–23.59)
-  if (S.people.length >= 2) {
-    const dayBox = (kicker, key) => {
+  if (S.people.length >= 2 && S.openDays) {
+    const dayBox = (kicker, key, days) => {
       const r = [...S.people].filter(p => p[key] > 0).sort((a, b) => b[key] - a[key]);
       const w = r[0];
       return `<div class="box">
         <p class="kicker">${kicker}</p>
         <p class="big">${esc(w.name)}</p>
-        <p><b>${fmt(w[key])}</b> dari ${fmt(S.activeDays)} hari aktif (${pct(w[key], S.activeDays)}%)</p>
+        <p><b>${fmt(w[key])}</b> dari ${fmt(days)} hari (${pct(w[key], days)}%)</p>
         ${r[1] ? `<p class="muted">Disusul ${esc(r[1].name)} (${fmt(r[1][key])} hari)</p>` : ''}
       </div>`;
     };
     add('t-purple', `
       <p class="kicker">Buka &amp; tutup chat</p>
       <p class="big">Siapa yang selalu mulai dan siapa yang selalu pamit?</p>
-      ${dayBox('🌅 Paling sering chat pertama di hari itu', 'first')}
-      ${dayBox('🌙 Paling sering chat terakhir di hari itu', 'last')}
-      <p class="muted">Dihitung per hari kalender: chat pertama setelah jam 00.00 dan chat terakhir sebelum jam 24.00.</p>`);
+      ${dayBox('🌅 Paling sering buka obrolan di hari itu', 'first', S.openDays)}
+      ${dayBox('🌙 Paling sering chat terakhir di hari itu', 'last', S.activeDays)}
+      <p class="muted">Pembuka = chat pertama setelah jam 05.00 pagi (chat tengah malam nggak dihitung). Penutup = chat terakhir sebelum jam 24.00.</p>`);
   }
 
   // Tanya jawab
@@ -673,11 +674,13 @@ function startStory() {
   $('#bars').innerHTML = slides.map(() => '<i><b></b></i>').join('');
   $('#home').hidden = true;
   $('#story').hidden = false;
+  window.Scene3D?.start(S);
   go(0);
 }
 
 function closeStory() {
   $('#story').hidden = true;
+  window.Scene3D?.stop();
   $('#home').hidden = false;
 }
 
@@ -690,6 +693,7 @@ function go(i) {
   slide.scrollTop = 0;
   [...$('#bars').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'now' : ''; });
   $('.hint').hidden = i === slides.length - 1;
+  window.Scene3D?.slide(i, slides.length, !!slide.querySelector('[data-count]'));
 
   renderCalendar();
   slide.querySelectorAll('[data-count]').forEach(countUp);
