@@ -1,0 +1,760 @@
+// ================== Helpers ==================
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('id-ID');
+const pct = (a, b) => Math.round((a / b) * 100);
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = (d, opt = {}) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', ...opt });
+const dayNum = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const dur = min => min < 1 ? 'kurang dari 1 menit' : min < 60 ? `${Math.round(min)} menit` : `${Math.floor(min / 60)} jam ${Math.round(min % 60)} menit`;
+const durLong = min => min < 1440 ? dur(min) : `${Math.floor(min / 1440)} hari ${Math.floor((min % 1440) / 60)} jam`;
+
+// ================== Regex ==================
+const RE_LINE = /^[\u200e\u200f\ufeff]*\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?(?:\s*([AaPp])\.?\s?[Mm]\.?)?\]?\s*(?:[-–]\s*)?(.*)$/;
+const RE_EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*/gu;
+const RE_URL = /https?:\/\/\S+/gi;
+
+
+// ================== State ==================
+let ALL = [], chatName = 'Chat kamu', slides = [], cur = 0, cal = null;
+
+// ================== Input ==================
+const drop = $('#drop'), fileInput = $('#file');
+['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadFile(f); });
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+$('#demo').addEventListener('click', () => setData(makeSample(), 'Geng Kopi (contoh)'));
+$('#start').addEventListener('click', startStory);
+
+function showMsg(text, isErr = false) {
+  const m = $('#msg');
+  m.textContent = text;
+  m.classList.toggle('err', isErr);
+}
+
+async function loadFile(f) {
+  showMsg('Membaca ' + f.name + '…');
+  $('#setup').hidden = true;
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
+    const text = isZip ? await unzipChat(buf) : new TextDecoder('utf-8').decode(buf);
+    const msgs = parseChat(text);
+    if (msgs.length < 2) throw new Error('Format chat nggak kebaca. Pastikan ini file .txt atau .zip hasil "Ekspor chat" dari WhatsApp.');
+    setData(msgs, cleanName(f.name));
+  } catch (e) {
+    showMsg(e.message || 'Gagal membaca file.', true);
+  }
+}
+
+function cleanName(n) {
+  const s = n.replace(/\.(txt|zip)$/i, '')
+    .replace(/^(WhatsApp Chat( with| -)?|Chat WhatsApp( dengan| -)?)\s*/i, '')
+    .replace(/^[-\s]+/, '').trim();
+  return s && !/^_?chat$/i.test(s) ? s : 'Chat kamu';
+}
+
+function setData(msgs, name) {
+  ALL = msgs;
+  chatName = name;
+  const years = [...new Set(msgs.map(m => m.d.getFullYear()))].sort((a, b) => b - a);
+  const sel = $('#year');
+  sel.innerHTML = '<option value="all">Semua tahun</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
+  sel.value = String(years[0]);
+  $('#setup').hidden = false;
+  showMsg(`${name}: ${fmt(msgs.length)} pesan dari ${fmt(new Set(msgs.map(m => m.who)).size)} orang terbaca.`);
+}
+
+// ================== ZIP reader (tanpa library) ==================
+async function unzipChat(b) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('File zip rusak atau nggak lengkap.');
+
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  let best = null;
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const size = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    const offset = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+    if (/\.txt$/i.test(name) && !/__MACOSX/.test(name) && (!best || /_chat\.txt$/i.test(name))) {
+      best = { method, size, offset };
+    }
+    p += 46 + nl + xl + cl;
+  }
+  if (!best) throw new Error('Nggak ada file .txt di dalam zip ini.');
+
+  const ln = dv.getUint16(best.offset + 26, true), lx = dv.getUint16(best.offset + 28, true);
+  const start = best.offset + 30 + ln + lx;
+  const data = b.subarray(start, start + best.size);
+  if (best.method === 0) return new TextDecoder().decode(data);
+  if (best.method !== 8 || typeof DecompressionStream === 'undefined') {
+    throw new Error('Zip ini nggak bisa dibuka di browser ini. Ekstrak dulu, lalu drop file .txt-nya.');
+  }
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(stream).text();
+}
+
+// ================== Parser ==================
+function parseChat(text) {
+  const raw = [];
+  let last = null;
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(RE_LINE);
+    if (m) {
+      const rest = m[7];
+      const i = rest.indexOf(': ');
+      const txt = i > 0 ? rest.slice(i + 2) : '';
+      const isSystem = i < 1 || i > 60 || (/^\u200e/.test(txt) && RE_SYS.test(txt));
+      if (isSystem) { last = null; continue; }
+      const who = rest.slice(0, i).replace(/^[~\s\u202f\u200e]+/, '').trim();
+      if (!who) { last = null; continue; }
+      last = { a: +m[1], b: +m[2], c: +m[3], h: +m[4], mi: +m[5], ap: m[6], who, txt };
+      raw.push(last);
+    } else if (last) {
+      last.txt += '\n' + line;
+    }
+  }
+
+  // Deteksi urutan tanggal: Y/M/D, M/D/Y, atau D/M/Y (default Indonesia)
+  const ymd = raw.some(r => r.a > 31);
+  const mdy = !ymd && raw.some(r => r.b > 12);
+
+  const out = [];
+  for (const r of raw) {
+    let y, mo, d;
+    if (ymd) [y, mo, d] = [r.a, r.b, r.c];
+    else if (mdy) [mo, d, y] = [r.a, r.b, r.c];
+    else [d, mo, y] = [r.a, r.b, r.c];
+    if (y < 100) y += 2000;
+    let h = r.h;
+    if (r.ap) h = (h % 12) + (/p/i.test(r.ap) ? 12 : 0);
+    const date = new Date(y, mo - 1, d, h, r.mi);
+    if (isNaN(date)) continue;
+    out.push({ d: date, who: r.who, edited: r.txt.search(RE_EDIT) >= 0, txt: r.txt.replace(/[\u200e\u200f]/g, '').replace(RE_EDIT, '').trim() });
+  }
+  return out.sort((x, y) => x.d - y.d);
+}
+
+// ================== Statistik ==================
+function computeStats(msgs) {
+  const P = new Map(), days = new Map(), emo = new Map(), wc = new Map();
+  const hours = Array(24).fill(0), wd = Array(7).fill(0);
+  const inc = (map, k) => map.set(k, (map.get(k) || 0) + 1);
+  let words = 0, media = 0, deleted = 0, laugh = 0, prev = null, longest = null, waitFrom = null;
+  let prevQ = false, edited = 0, questions = 0, linkTotal = 0, ses = null, bestSes = null;
+  const firstOf = new Map(), lastOf = new Map(), months = new Map(), mediaM = new Map(), gt = {};
+  const kinds = { photo: 0, video: 0, sticker: 0, other: 0 };
+  // Sesi = rentetan pesan dengan jeda antar pesan <= 30 menit
+  const closeSes = () => { if (ses && (!bestSes || ses.end - ses.start > bestSes.end - bestSes.start)) bestSes = ses; };
+
+  for (const m of msgs) {
+    let p = P.get(m.who);
+    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0 });
+    p.n++;
+
+    const h = m.d.getHours();
+    hours[h]++;
+    wd[m.d.getDay()]++;
+    const dk = dayNum(m.d), monthKey = m.d.getFullYear() * 12 + m.d.getMonth();
+    if (!days.has(dk)) firstOf.set(dk, m.who);
+    lastOf.set(dk, m.who); // pesan terakhir di hari yang sama (patokan: pergantian hari)
+    inc(days, dk);
+    inc(months, monthKey);
+    if (h < 4) p.night++;
+
+    const t = m.txt;
+    if (m.edited) { edited++; p.edit++; }
+    let isQ = false;
+    if (t.length < 80 && RE_MEDIA.test(t)) {
+      media++; p.media++; inc(mediaM, monthKey);
+      kinds[/stick|stiker/i.test(t) ? 'sticker' : /video|gif/i.test(t) ? 'video' : /image|gambar|foto|photo/i.test(t) ? 'photo' : 'other']++;
+    }
+    else if (RE_DEL.test(t)) { deleted++; p.del++; }
+    else {
+      const urls = t.match(RE_URL);
+      if (urls) { p.links += urls.length; linkTotal += urls.length; }
+      if (t.replace(RE_URL, '').includes('?')) { p.q++; isQ = true; questions++; }
+      const low = t.toLowerCase();
+      for (const g of GREET) if (g.re.test(low)) { p.g[g.k] = (p.g[g.k] || 0) + 1; gt[g.k] = (gt[g.k] || 0) + 1; }
+      for (const e of t.match(RE_EMOJI) || []) inc(emo, e);
+      if (RE_LAUGH.test(t)) { laugh++; p.laugh++; }
+      const ws = t.toLowerCase().match(/\p{L}[\p{L}']*/gu) || [];
+      words += ws.length;
+      p.w += ws.length;
+      for (const w of ws) if (w.length > 2 && !STOP.has(w) && !RE_LAUGH_W.test(w)) inc(wc, w);
+    }
+
+    // Obrolan baru = jeda > 6 jam. Waktu balas = jeda saat pengirim berganti.
+    const gap = prev ? (m.d - prev.d) / 60000 : Infinity;
+    if (gap > 30) { closeSes(); ses = { start: m.d, end: m.d, n: 0, who: new Map() }; }
+    ses.end = m.d; ses.n++; inc(ses.who, m.who);
+    // Pertanyaan yang langsung dijawab "iya" oleh orang lain (maks 10 menit)
+    if (prevQ && prev.who !== m.who && gap <= 10 && RE_YES.test(t.trim())) P.get(prev.who).yes++;
+    if (gap > 360) p.start++;
+    else if (prev.who !== m.who) p.rt.push((m.d - waitFrom.d) / 60000);
+    // waitFrom = pesan pertama dari rentetan yang belum dibales
+    if (prev && prev.who !== m.who) {
+      const wait = (m.d - waitFrom.d) / 60000;
+      if (!longest || wait > longest.gap) longest = { gap: wait, who: m.who, to: prev.who, at: waitFrom.d };
+    }
+    if (!prev || prev.who !== m.who) waitFrom = m;
+    prev = m;
+    prevQ = isQ;
+  }
+
+  const dn = [...days.keys()].sort((a, b) => a - b);
+  let streak = 1, run = 1;
+  for (let i = 1; i < dn.length; i++) {
+    run = dn[i] - dn[i - 1] === 1 ? run + 1 : 1;
+    streak = Math.max(streak, run);
+  }
+  closeSes();
+  for (const w of firstOf.values()) P.get(w).first++;
+  for (const w of lastOf.values()) P.get(w).last++;
+  let silence = null;
+  for (let i = 1; i < dn.length; i++) {
+    const d = dn[i] - dn[i - 1] - 1;
+    if (d > 0 && (!silence || d > silence.days)) {
+      silence = { days: d, from: new Date((dn[i - 1] + 1) * 864e5), to: new Date((dn[i] - 1) * 864e5), back: firstOf.get(dn[i]) };
+    }
+  }
+  const greet = GREET.filter(g => gt[g.k]).map(g => {
+    const top = [...P.values()].reduce((a, b) => ((b.g[g.k] || 0) > (a.g[g.k] || 0) ? b : a));
+    return { icon: g.icon, label: g.label, total: gt[g.k], who: top.name, n: top.g[g.k] };
+  }).sort((a, b) => b.total - a.total);
+  let busiest = { d: dn[0], n: 0 };
+  for (const [d, n] of days) if (n > busiest.n) busiest = { d, n };
+
+  const sorted = map => [...map.entries()].sort((a, b) => b[1] - a[1]);
+  return {
+    total: msgs.length, words, media, deleted, laugh, hours, wd, streak, days, longest,
+    edited, session: bestSes, silence, months, mediaM, kinds, linkTotal, questions, greet,
+    activeDays: days.size,
+    spanDays: dn[dn.length - 1] - dn[0] + 1,
+    first: msgs[0].d, last: msgs[msgs.length - 1].d,
+    busiest: { date: new Date(busiest.d * 864e5), n: busiest.n },
+    topHour: hours.indexOf(Math.max(...hours)),
+    topWd: wd.indexOf(Math.max(...wd)),
+    people: [...P.values()].sort((a, b) => b.n - a.n),
+    emojis: sorted(emo).slice(0, 10),
+    topWords: sorted(wc).slice(0, 10),
+  };
+}
+
+function awards(S) {
+  const ps = S.people.filter(p => p.n >= 10);
+  if (ps.length < 2) return [];
+  const pick = (arr, key) => arr.reduce((a, b) => (key(b) > key(a) ? b : a));
+  const out = [];
+  let p;
+
+  p = pick(ps, x => x.start);
+  if (p.start) out.push({ icon: '🗣️', title: 'Si paling sering mulai obrolan', name: p.name, detail: `Membuka ${fmt(p.start)} obrolan baru` });
+
+  const repliers = ps.filter(x => x.rt.length >= 5);
+  if (repliers.length >= 2) {
+    p = pick(repliers, x => -median(x.rt));
+    out.push({ icon: '⚡', title: 'Si paling cepet bales', name: p.name, detail: 'Biasanya bales dalam ' + dur(median(p.rt)) });
+  }
+
+  const avgW = x => x.w / Math.max(1, x.n - x.media);
+  p = pick(ps, avgW);
+  out.push({ icon: '📜', title: 'Si paling panjang ngetik', name: p.name, detail: `Rata-rata ${avgW(p).toFixed(1).replace('.', ',')} kata per pesan` });
+
+  p = pick(ps, x => x.night);
+  if (p.night) out.push({ icon: '🦇', title: 'Si paling kalong', name: p.name, detail: `${fmt(p.night)} pesan antara jam 00.00–04.00` });
+
+  p = pick(ps, x => x.laugh);
+  if (p.laugh) out.push({ icon: '🤣', title: 'Si paling receh', name: p.name, detail: `Ketawa di ${fmt(p.laugh)} pesan` });
+
+  p = pick(ps, x => x.media);
+  if (p.media) out.push({ icon: '📸', title: 'Si paling rajin kirim media', name: p.name, detail: `${fmt(p.media)} foto, video, atau stiker` });
+
+  return out;
+}
+
+// ================== Slides ==================
+function buildSlides(S, year) {
+  const out = [];
+  const add = (theme, html) => out.push({ theme, html });
+  const label = year === 'all' ? 'Sepanjang masa' : year;
+  const yearTxt = year === 'all' ? 'sepanjang masa' : 'tahun ' + year;
+  const top = S.people.slice(0, 8);
+  const maxN = top[0].n;
+  const maxH = Math.max(...S.hours) || 1;
+
+  // 1. Intro
+  add('t-dark', `
+    <p class="kicker">WhatsApp Wrapped</p>
+    <h2 class="huge">${esc(label)}</h2>
+    <p class="big">${esc(chatName)}</p>
+    <p class="muted">${fmt(S.people.length)} orang · ${fmtDate(S.first)} – ${fmtDate(S.last)}</p>
+    <p class="cta">Tap untuk mulai →</p>`);
+
+  // 2. Total pesan
+  add('t-green', `
+    <p class="kicker">Total pesan ${esc(yearTxt)}</p>
+    <div class="num" data-count="${S.total}">0</div>
+    <p class="big">pesan terkirim</p>
+    <p>Itu sekitar <b>${fmt(S.words)}</b> kata, kira-kira setebal <b>${fmt(Math.max(1, S.words / 250))}</b> halaman buku.</p>
+    <p class="muted">Rata-rata ${fmt(S.total / S.activeDays)} pesan per hari aktif · ${fmt(S.media)} media · ${fmt(S.deleted)} pesan dihapus 👀</p>`);
+
+  // 3. Konsistensi
+  add('t-purple', `
+    <p class="kicker">Konsistensi</p>
+    <p class="big">Kalian ngobrol di</p>
+    <div class="num" data-count="${S.activeDays}">0</div>
+    <p class="big">dari ${fmt(S.spanDays)} hari</p>
+    <div class="box"><p class="kicker">Streak terpanjang</p><p class="big">${fmt(S.streak)} hari berturut-turut 🔥</p></div>`);
+
+  // Kalender: buka di bulan yang ada hari paling hebohnya
+  const monthIdx = d => d.getUTCFullYear() * 12 + d.getUTCMonth();
+  const dayDate = d => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  cal = {
+    days: S.days,
+    max: S.busiest.n,
+    min: monthIdx(dayDate(S.first)),
+    last: monthIdx(dayDate(S.last)),
+    month: monthIdx(S.busiest.date),
+    sel: S.busiest.date.getTime() / 864e5,
+  };
+  add('t-dark', `
+    <p class="kicker">Kalender chat</p>
+    <p class="muted">Makin terang, makin rame. Tap tanggal buat lihat detailnya.</p>
+    <div class="cal"></div>`);
+
+  // Hari paling sepi
+  if (S.silence) {
+    const sl = S.silence, utc = { timeZone: 'UTC' };
+    add('t-teal', `
+      <p class="kicker">Hari paling sepi</p>
+      <p class="big">Sempat nggak ngobrol sama sekali selama</p>
+      <div class="num">${fmt(sl.days)}</div>
+      <p class="big">hari berturut-turut 🦗</p>
+      <div class="box">
+        <p class="kicker">Periode hening</p>
+        <p class="big">${fmtDate(sl.from, { ...utc, year: undefined })} – ${fmtDate(sl.to, utc)}</p>
+        ${sl.back ? `<p>Yang akhirnya buka obrolan lagi: <b>${esc(sl.back)}</b> 👋</p>` : ''}
+      </div>`);
+  }
+
+  // Bulan paling rame
+  const mKeys = [...S.months.keys()];
+  const mFirst = Math.min(...mKeys), mLast = Math.max(...mKeys);
+  if (mLast > mFirst) {
+    const ms = [];
+    for (let k = mFirst; k <= mLast; k++) ms.push({ n: S.months.get(k) || 0, name: MON[k % 12], y: Math.floor(k / 12) });
+    const mTop = ms.reduce((a, b) => (b.n > a.n ? b : a)), mLow = ms.reduce((a, b) => (b.n < a.n ? b : a));
+    const few = ms.length <= 12;
+    add('t-yellow', `
+      <p class="kicker">Bulan paling rame</p>
+      <h2>${mTop.name} ${mTop.y}</h2>
+      <p class="big">${fmt(mTop.n)} pesan</p>
+      <div class="hours">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} pesan"></span>`).join('')}</div>
+      <div class="hours-lbl${few ? ' few' : ''}">${few
+        ? ms.map(x => `<span>${x.name.slice(0, 3)}</span>`).join('')
+        : `<span>${ms[0].name.slice(0, 3)} ${ms[0].y}</span><span>${ms[ms.length - 1].name.slice(0, 3)} ${ms[ms.length - 1].y}</span>`}</div>
+      <div class="box">
+        <p class="kicker">Bulan paling sepi</p>
+        <p class="big">${mLow.name} ${mLow.y}</p>
+        <p><b>${fmt(mLow.n)}</b> pesan</p>
+      </div>`);
+  }
+
+  // 4. Paling cerewet
+  add('t-coral', `
+    <p class="kicker">Si paling cerewet</p>
+    <h2>${esc(top[0].name)}</h2>
+    <p>mengirim <b>${fmt(top[0].n)}</b> pesan (${pct(top[0].n, S.total)}% dari semua chat)</p>
+    <div class="rank">${top.map((p, i) => `
+      <div class="rank-row">
+        <span class="pos">${i + 1}</span>
+        <span class="name">${esc(p.name)}</span>
+        <span class="track"><span class="fill" data-w="${(p.n / maxN) * 100}"></span></span>
+        <span class="val">${fmt(p.n)}</span>
+      </div>`).join('')}
+    </div>`);
+
+  // Waktu balas: median per orang (jeda di atas 6 jam dianggap obrolan baru)
+  const rep = S.people.filter(p => p.rt.length >= 5)
+    .map(p => ({ name: p.name, t: median(p.rt) }))
+    .sort((a, b) => a.t - b.t);
+  if (S.longest) {
+    const card = (title, name, time) => `
+      <div class="box">
+        <p class="kicker">${title}</p>
+        <p class="big">${esc(name)}</p>
+        <p>${time}</p>
+      </div>`;
+    add('t-purple', `
+      <p class="kicker">Urusan bales chat</p>
+      ${rep.length >= 2 ? card('⚡ Paling cepet bales', rep[0].name, `biasanya <b>${dur(rep[0].t)}</b>`)
+        + card('🐢 Paling lama bales', rep[rep.length - 1].name, `biasanya <b>${dur(rep[rep.length - 1].t)}</b>`) : ''}
+      ${card('⏳ Rekor chat terlama dibales', S.longest.who, `baru bales <b>${esc(S.longest.to)}</b> setelah <b>${durLong(S.longest.gap)}</b>`)}
+      <p class="muted">Rekor terjadi pada chat tanggal ${fmtDate(S.longest.at, { month: 'long' })}.</p>`);
+  }
+
+  // 5. Jam paling rame
+  const h = S.topHour;
+  const persona =
+    h < 5  ? ['Kalong sejati 🦇', 'Jam segini harusnya tidur, tapi chat ini malah paling rame.'] :
+    h < 11 ? ['Anak pagi ☀️', 'Kalian udah heboh bahkan sebelum kopi pertama.'] :
+    h < 15 ? ['Tim istirahat siang 🍜', 'Jam makan siang = jam gosip.'] :
+    h < 19 ? ['Geng pulang kerja 🚌', 'Obrolan paling rame pas perjalanan pulang.'] :
+             ['Tim begadang 🌙', 'Malam hari adalah waktunya kalian.'];
+  add('t-navy', `
+    <p class="kicker">Jam paling rame</p>
+    <div class="num">${pad(h)}.00</div>
+    <p class="big">${persona[0]}</p>
+    <p class="muted">${persona[1]}</p>
+    <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} pesan"></span>`).join('')}</div>
+    <div class="hours-lbl"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`);
+
+  // Breakdown per jam: rata-rata dibagi jumlah hari aktif
+  const avg = v => (v / S.activeDays).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  add('t-navy', `
+    <p class="kicker">Breakdown per jam</p>
+    <p class="big">Rata-rata ${avg(S.total / 24)} pesan per jam</p>
+    <p class="muted">Angka besar = rata-rata pesan per hari aktif di jam itu. Angka kecil = total pesan.</p>
+    <div class="per-hour">${S.hours.map((v, i) => `
+      <div class="ph${i === h ? ' hi' : ''}">
+        <span>${pad(i)}.00</span>
+        <span class="track"><span class="fill" data-w="${(v / maxH) * 100}"></span></span>
+        <b>${avg(v)}</b>
+        <small>${fmt(v)}</small>
+      </div>`).join('')}
+    </div>`);
+
+  // 6. Hari favorit + hari paling heboh
+  const maxWd = Math.max(...S.wd) || 1;
+  add('t-yellow', `
+    <p class="kicker">Hari favorit</p>
+    <h2>${DAYS[S.topWd]}</h2>
+    <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
+      <div class="rank-row" style="grid-template-columns: 70px 1fr auto;">
+        <span class="name">${DAYS[d]}</span>
+        <span class="track"><span class="fill" data-w="${(S.wd[d] / maxWd) * 100}"></span></span>
+        <span class="val">${fmt(S.wd[d])}</span>
+      </div>`).join('')}
+    </div>
+    <div class="box">
+      <p class="kicker">Hari paling heboh</p>
+      <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
+      <p><b>${fmt(S.busiest.n)}</b> pesan dalam sehari. Ada apa tuh? 👀</p>
+    </div>`);
+
+  // Obrolan terpanjang
+  const ss = S.session;
+  if (ss && ss.end - ss.start >= 60000) {
+    const clock = d => `${pad(d.getHours())}.${pad(d.getMinutes())}`;
+    const sw = [...ss.who.entries()].sort((a, b) => b[1] - a[1]);
+    add('t-coral', `
+      <p class="kicker">Obrolan terpanjang</p>
+      <p class="big">Sekali duduk, kalian ngobrol nonstop selama</p>
+      <h2>${durLong((ss.end - ss.start) / 60000)}</h2>
+      <div class="box">
+        <p class="big">${fmtDate(ss.start, { weekday: 'long', month: 'long' })}</p>
+        <p>Jam <b>${clock(ss.start)}</b> sampai <b>${clock(ss.end)}</b></p>
+        <p><b>${fmt(ss.n)}</b> pesan tanpa jeda lebih dari 30 menit</p>
+        <p class="muted">Paling aktif: ${esc(sw[0][0])} (${fmt(sw[0][1])} pesan)</p>
+      </div>`);
+  }
+
+  // Pembuka & penutup chat harian (patokan: hari kalender, 00.00–23.59)
+  if (S.people.length >= 2) {
+    const dayBox = (kicker, key) => {
+      const r = [...S.people].filter(p => p[key] > 0).sort((a, b) => b[key] - a[key]);
+      const w = r[0];
+      return `<div class="box">
+        <p class="kicker">${kicker}</p>
+        <p class="big">${esc(w.name)}</p>
+        <p><b>${fmt(w[key])}</b> dari ${fmt(S.activeDays)} hari aktif (${pct(w[key], S.activeDays)}%)</p>
+        ${r[1] ? `<p class="muted">Disusul ${esc(r[1].name)} (${fmt(r[1][key])} hari)</p>` : ''}
+      </div>`;
+    };
+    add('t-purple', `
+      <p class="kicker">Buka &amp; tutup chat</p>
+      <p class="big">Siapa yang selalu mulai dan siapa yang selalu pamit?</p>
+      ${dayBox('🌅 Paling sering chat pertama di hari itu', 'first')}
+      ${dayBox('🌙 Paling sering chat terakhir di hari itu', 'last')}
+      <p class="muted">Dihitung per hari kalender: chat pertama setelah jam 00.00 dan chat terakhir sebelum jam 24.00.</p>`);
+  }
+
+  // Tanya jawab
+  const askers = S.people.filter(p => p.n >= 10 && p.q > 0);
+  const answered = S.people.filter(p => p.q >= 5 && p.yes > 0);
+  const qa = askers.length ? askers.reduce((a, b) => (b.q / b.n > a.q / a.n ? b : a)) : null;
+  const ya = answered.length ? answered.reduce((a, b) => (b.yes / b.q > a.yes / a.q ? b : a)) : null;
+  if (qa || ya) {
+    add('t-pink', `
+      <p class="kicker">Tanya jawab</p>
+      <p class="big">${fmt(S.questions)} pesan berisi tanda tanya ❓</p>
+      ${qa ? `<div class="box">
+        <p class="kicker">Si paling banyak tanya</p>
+        <p class="big">${esc(qa.name)}</p>
+        <p><b>${pct(qa.q, qa.n)}%</b> pesannya pakai tanda tanya (${fmt(qa.q)} kali)</p>
+      </div>` : ''}
+      ${ya ? `<div class="box">
+        <p class="kicker">Paling sering dijawab "iya"</p>
+        <p class="big">${esc(ya.name)}</p>
+        <p><b>${fmt(ya.yes)}</b> dari ${fmt(ya.q)} pertanyaannya langsung dijawab iya (${pct(ya.yes, ya.q)}%)</p>
+      </div>
+      <p class="muted">Dihitung kalau balasan berikutnya (maks 10 menit) diawali iya, yap, boleh, gas, atau sejenisnya.</p>` : ''}`);
+  }
+
+  // Edit & hapus pesan
+  if (S.edited || S.deleted) {
+    const worst = key => S.people.filter(p => p[key] > 0).reduce((a, b) => (b[key] > a[key] ? b : a), { [key]: 0 });
+    const ed = worst('edit'), de = worst('del');
+    add('t-coral', `
+      <p class="kicker">Edit &amp; hapus pesan</p>
+      <p class="big">Ada yang disesali, ada yang cuma typo 👀</p>
+      ${S.edited ? `<div class="box">
+        <p class="kicker">✏️ Si paling sering edit pesan</p>
+        <p class="big">${esc(ed.name)}</p>
+        <p><b>${fmt(ed.edit)}</b> pesan diedit (${pct(ed.edit, ed.n)}% dari pesannya). Total ${fmt(S.edited)} pesan diedit.</p>
+      </div>` : ''}
+      ${S.deleted ? `<div class="box">
+        <p class="kicker">🗑️ Si paling sering hapus pesan</p>
+        <p class="big">${esc(de.name)}</p>
+        <p><b>${fmt(de.del)}</b> pesan dihapus (${pct(de.del, de.n)}% dari pesannya). Total ${fmt(S.deleted)} pesan dihapus.</p>
+      </div>` : ''}
+      ${S.edited ? '' : '<p class="muted">Nggak ada pesan edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
+  }
+
+  // Sapaan & kata andalan
+  if (S.greet.length) {
+    add('t-green', `
+      <p class="kicker">Sapaan &amp; kata andalan</p>
+      <p class="big">Berapa kali kalian bilang…</p>
+      <div class="greet">${S.greet.map(g => `
+        <div class="greet-row">
+          <span class="g-ico">${g.icon}</span>
+          <div><b>${g.label}</b><small>paling sering: ${esc(g.who)} (${fmt(g.n)}×)</small></div>
+          <span class="g-n">${fmt(g.total)}×</span>
+        </div>`).join('')}
+      </div>`);
+  }
+
+  // Link & media
+  if (S.linkTotal || S.media) {
+    const linker = S.people.reduce((a, b) => (b.links > a.links ? b : a));
+    const medier = S.people.reduce((a, b) => (b.media > a.media ? b : a));
+    const topM = [...S.mediaM.entries()].sort((a, b) => b[1] - a[1])[0];
+    const KIND = { photo: ['🖼️', 'Foto'], video: ['🎬', 'Video'], sticker: ['🎭', 'Stiker'], other: ['📎', 'Lainnya'] };
+    add('t-navy', `
+      <p class="kicker">Link &amp; media</p>
+      ${S.linkTotal ? `<div class="box">
+        <p class="kicker">🔗 Si paling rajin share link</p>
+        <p class="big">${esc(linker.name)}</p>
+        <p><b>${fmt(linker.links)}</b> link, dari total ${fmt(S.linkTotal)} link</p>
+      </div>` : ''}
+      ${S.media ? `<div class="box">
+        <p class="kicker">📸 Si paling rajin kirim media</p>
+        <p class="big">${esc(medier.name)}</p>
+        <p><b>${fmt(medier.media)}</b> media, dari total ${fmt(S.media)}</p>
+      </div>
+      <div class="chips">${Object.entries(S.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="chip"><span class="e">${KIND[k][0]}</span>${KIND[k][1]} ${fmt(n)}</span>`).join('')}</div>
+      ${topM ? `<p class="muted">Paling banyak media di bulan ${MON[topM[0] % 12]} ${Math.floor(topM[0] / 12)}: ${fmt(topM[1])} media.</p>` : ''}` : ''}`);
+  }
+
+  // 7. Emoji
+  if (S.emojis.length) {
+    add('t-pink', `
+      <p class="kicker">Emoji andalan</p>
+      <div class="emoji-hero">${esc(S.emojis[0][0])}</div>
+      <p class="big">dipakai ${fmt(S.emojis[0][1])} kali</p>
+      <div class="chips">${S.emojis.slice(1).map(([e, n]) => `<span class="chip"><span class="e">${esc(e)}</span>${fmt(n)}</span>`).join('')}</div>`);
+  }
+
+  // 8. Kata favorit
+  if (S.topWords.length) {
+    add('t-teal', `
+      <p class="kicker">Kata yang paling sering muncul</p>
+      <ol class="words">${S.topWords.map(([w, n]) => `<li><span>${esc(w)}</span><b>${fmt(n)}×</b></li>`).join('')}</ol>
+      <p class="muted">Bonus: ada ${fmt(S.laugh)} pesan berisi ketawa (wkwk, haha, 😂).</p>`);
+  }
+
+  // 9. Penghargaan
+  const aw = awards(S);
+  if (aw.length) {
+    add('t-dark', `
+      <p class="kicker">Penghargaan</p>
+      <h2>And the award goes to…</h2>
+      <div class="awards">${aw.map(a => `
+        <div class="award">
+          <span class="ico">${a.icon}</span>
+          <div>
+            <p class="aw-t">${a.title}</p>
+            <p class="aw-n">${esc(a.name)}</p>
+            <p class="muted">${esc(a.detail)}</p>
+          </div>
+        </div>`).join('')}
+      </div>`);
+  }
+
+  // 10. Ringkasan
+  add('t-green', `
+    <div class="summary">
+      <p class="kicker">WhatsApp Wrapped ${esc(label)}</p>
+      <h3>${esc(chatName)}</h3>
+      <div class="sum-grid">
+        <div><small>Pesan</small><b>${fmt(S.total)}</b></div>
+        <div><small>Hari aktif</small><b>${fmt(S.activeDays)}</b></div>
+        <div><small>Streak</small><b>${fmt(S.streak)} hari</b></div>
+        <div><small>Jam rame</small><b>${pad(S.topHour)}.00</b></div>
+        <div><small>Paling cerewet</small><b>${esc(top[0].name)}</b></div>
+        <div><small>Emoji</small><b>${S.emojis[0] ? esc(S.emojis[0][0]) : '–'}</b></div>
+      </div>
+    </div>
+    <p class="muted">Screenshot buat dibagiin ke grup 📸</p>
+    <div class="actions">
+      <button data-act="again">Lihat lagi</button>
+      <button data-act="home">Ganti file</button>
+    </div>`);
+
+  return out;
+}
+
+// ================== Kalender ==================
+function renderCalendar() {
+  const box = $('.cal');
+  if (!box) return;
+  const y = Math.floor(cal.month / 12), m = cal.month % 12;
+  const start = Date.UTC(y, m, 1) / 864e5;
+  const len = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const offset = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7; // minggu mulai Senin
+  const utc = { timeZone: 'UTC' };
+
+  let total = 0, active = 0, cells = '<span></span>'.repeat(offset);
+  for (let i = 0; i < len; i++) {
+    const key = start + i, n = cal.days.get(key) || 0;
+    const level = n ? Math.ceil((n / cal.max) * 4) : 0;
+    total += n;
+    if (n) active++;
+    cells += `<button class="day l${level}${key === cal.sel ? ' sel' : ''}" data-day="${key}" aria-label="${i + 1}: ${n} pesan">
+      <small>${i + 1}</small><b>${n ? fmt(n) : ''}</b></button>`;
+  }
+
+  const selIn = cal.sel >= start && cal.sel < start + len;
+  box.innerHTML = `
+    <div class="cal-nav">
+      <button data-month="-1" aria-label="Bulan sebelumnya" ${cal.month <= cal.min ? 'disabled' : ''}>‹</button>
+      <strong>${new Date(Date.UTC(y, m, 1)).toLocaleDateString('id-ID', { month: 'long', year: 'numeric', ...utc })}</strong>
+      <button data-month="1" aria-label="Bulan berikutnya" ${cal.month >= cal.last ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="cal-grid">
+      ${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => `<span class="cal-wd">${d}</span>`).join('')}
+      ${cells}
+    </div>
+    <div class="box">
+      <p class="big">${selIn ? `${fmtDate(new Date(cal.sel * 864e5), { weekday: 'long', month: 'long', ...utc })}: ${fmt(cal.days.get(cal.sel) || 0)} pesan` : 'Pilih tanggal 👆'}</p>
+      <p class="muted">Bulan ini: ${fmt(total)} pesan dalam ${active} hari aktif</p>
+    </div>`;
+}
+
+// ================== Navigasi story ==================
+function startStory() {
+  const y = $('#year').value;
+  const msgs = y === 'all' ? ALL : ALL.filter(m => m.d.getFullYear() === +y);
+  if (!msgs.length) { showMsg('Nggak ada pesan di tahun itu.', true); return; }
+  const S = computeStats(msgs);
+  slides = buildSlides(S, y);
+  $('#bars').innerHTML = slides.map(() => '<i><b></b></i>').join('');
+  $('#home').hidden = true;
+  $('#story').hidden = false;
+  go(0);
+}
+
+function closeStory() {
+  $('#story').hidden = true;
+  $('#home').hidden = false;
+}
+
+function go(i) {
+  if (i < 0 || i >= slides.length) return;
+  cur = i;
+  const frame = $('#frame'), slide = $('#slide');
+  frame.className = 'frame ' + slides[i].theme;
+  slide.innerHTML = slides[i].html;
+  slide.scrollTop = 0;
+  [...$('#bars').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'now' : ''; });
+  $('.hint').hidden = i === slides.length - 1;
+
+  renderCalendar();
+  slide.querySelectorAll('[data-count]').forEach(countUp);
+  setTimeout(() => {
+    slide.querySelectorAll('[data-w]').forEach(el => { el.style.width = Math.max(2, +el.dataset.w) + '%'; });
+    slide.querySelectorAll('[data-h]').forEach(el => { el.style.height = Math.max(2, +el.dataset.h) + '%'; });
+  }, 80);
+}
+
+function countUp(el) {
+  const end = +el.dataset.count, t0 = performance.now(), duration = 1200;
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / duration);
+    el.textContent = fmt(end * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+$('#frame').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]');
+  if (act) { act.dataset.act === 'again' ? go(0) : closeStory(); return; }
+  const nav = e.target.closest('[data-month]'), day = e.target.closest('[data-day]');
+  if (nav) cal.month += +nav.dataset.month;
+  if (day) cal.sel = +day.dataset.day;
+  if (nav || day) { renderCalendar(); return; }
+  if (e.target.closest('button, .cal')) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  e.clientX - r.left < r.width * 0.3 ? go(cur - 1) : go(cur + 1);
+});
+$('#close').addEventListener('click', closeStory);
+
+document.addEventListener('keydown', e => {
+  if ($('#story').hidden) return;
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft') go(cur - 1);
+  if (e.key === 'Escape') closeStory();
+});
+
+let touchX = null;
+$('#frame').addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+$('#frame').addEventListener('touchend', e => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 50) go(dx < 0 ? cur + 1 : cur - 1);
+  touchX = null;
+});
+
+// ================== Data contoh ==================
+function makeSample() {
+  const ppl = SAMPLE_PEOPLE, lines = SAMPLE_LINES;
+  const hrs = [7, 8, 12, 12, 13, 17, 19, 20, 20, 21, 21, 21, 22, 22, 23, 23, 0, 1];
+  const r = a => a[Math.floor(Math.random() * a.length)];
+  const out = [];
+  for (let d = new Date(2025, 10, 1); d <= new Date(2026, 11, 9); d.setDate(d.getDate() + 1)) {
+    if (Math.random() < 0.2) continue;
+    const sessions = 1 + Math.floor(Math.random() * 3);
+    for (let s = 0; s < sessions; s++) {
+      let t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), r(hrs), Math.floor(Math.random() * 60)).getTime();
+      const n = 4 + Math.floor(Math.random() * 30);
+      for (let k = 0; k < n; k++) {
+        out.push({ d: new Date(t), who: r(ppl), txt: r(lines), edited: Math.random() < 0.03 });
+        t += (0.2 + Math.random() * 6) * 60000;
+      }
+    }
+  }
+  return out.sort((a, b) => a.d - b.d);
+}

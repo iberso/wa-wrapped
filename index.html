@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Wrapped</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <main id="home" class="home">
+    <h1>WhatsApp <span>Wrapped</span></h1>
+    <p class="sub">Drop file ekspor chat WhatsApp, lihat rekap obrolan kalian setahun ini.</p>
+
+    <label id="drop" class="drop" for="file">
+      <input type="file" id="file" accept=".txt,.zip" hidden>
+      <div class="drop-icon">⬆</div>
+      <strong>Drop file .txt atau .zip di sini</strong>
+      <span>atau klik untuk pilih file</span>
+    </label>
+
+    <p id="msg" class="msg"></p>
+
+    <div id="setup" class="setup" hidden>
+      <label class="year">Tahun
+        <select id="year"></select>
+      </label>
+      <button id="start" class="btn">Lihat Wrapped ✨</button>
+    </div>
+
+    <button id="demo" class="btn ghost">Coba pakai chat contoh</button>
+
+    <details class="howto">
+      <summary>Cara ekspor chat WhatsApp</summary>
+      <p><b>Android:</b> buka chat → ⋮ (titik tiga) → Lainnya → Ekspor chat → Tanpa media.</p>
+      <p><b>iPhone:</b> buka chat → ketuk nama kontak/grup → Ekspor Chat → Tanpa Media.</p>
+      <p>Hasilnya file <code>.txt</code> atau <code>.zip</code>. Dua-duanya bisa langsung di-drop di sini.</p>
+    </details>
+
+    <p class="privacy">🔒 Semua diproses di browser kamu. Nggak ada data yang diupload ke mana pun.</p>
+  </main>
+
+  <section id="story" class="story" hidden>
+    <div id="frame" class="frame">
+      <div id="bars" class="bars"></div>
+      <button id="close" class="close" aria-label="Tutup">✕</button>
+      <div id="slide" class="slide"></div>
+      <div class="hint">Tap kanan untuk lanjut · kiri untuk balik</div>
+    </div>
+  </section>
+
+  <script src="dictionary.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
