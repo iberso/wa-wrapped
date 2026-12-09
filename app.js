@@ -159,7 +159,7 @@ function computeStats(msgs) {
 
   for (const m of msgs) {
     let p = P.get(m.who);
-    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0 });
+    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0, dayset: new Set(), maxGap: 0 });
     p.n++;
 
     const h = m.d.getHours();
@@ -171,6 +171,10 @@ function computeStats(msgs) {
     lastOf.set(dk, m.who); // pesan terakhir di hari yang sama (patokan: pergantian hari)
     inc(days, dk);
     inc(months, monthKey);
+    // jejak per orang: terakhir muncul, hari aktif, dan jeda terpanjang tanpa bersuara
+    p.seen = m.d; p.dayset.add(dk);
+    if (p.prevDay !== undefined && dk - p.prevDay - 1 > p.maxGap) { p.maxGap = dk - p.prevDay - 1; p.gapFrom = p.prevDay + 1; }
+    p.prevDay = dk;
     if (h < 4) p.night++;
 
     const t = m.txt;
@@ -385,6 +389,23 @@ function buildSlides(S, year) {
         <span class="val">${fmt(p.n)}</span>
       </div>`).join('')}
     </div>`);
+
+  // Si paling jarang bersuara
+  if (S.people.length >= 2) {
+    const quiet = [...S.people].sort((a, b) => a.n - b.n);
+    const q = quiet[0], avgN = S.total / S.people.length;
+    add('t-teal', `
+      <p class="kicker">Hantu grup 👻</p>
+      <h2>${esc(q.name)}</h2>
+      <p class="big">Paling jarang bersuara</p>
+      <div class="box">
+        <p>Cuma kirim <b>${fmt(q.n)}</b> pesan (${(q.n / S.total * 100).toFixed(1).replace('.', ',')}% dari semua chat). Rata-rata per orang <b>${fmt(avgN)}</b> pesan.</p>
+        <p>Muncul di <b>${fmt(q.dayset.size)}</b> dari ${fmt(S.activeDays)} hari aktif.</p>
+        <p class="muted">Terakhir ngomong ${fmtDate(q.seen)}</p>
+        ${q.maxGap > 1 ? `<p class="muted">Pernah ngilang ${fmt(q.maxGap)} hari sejak ${fmtDate(new Date(q.gapFrom * 864e5), { timeZone: 'UTC' })}</p>` : ''}
+      </div>
+      ${quiet.length > 2 ? `<p class="muted">Disusul: ${quiet.slice(1, 4).map(p => `${esc(p.name)} (${fmt(p.n)})`).join(', ')}</p>` : ''}`);
+  }
 
   // Waktu balas: median per orang (jeda di atas 6 jam dianggap obrolan baru)
   const rep = S.people.filter(p => p.rt.length >= 5)
