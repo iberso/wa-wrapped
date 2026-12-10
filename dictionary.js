@@ -52,3 +52,28 @@ const SAMPLE_LINES = ['wkwkwk sumpah ngakak', 'otw ya', 'udah makan belum?', 'ga
   'meeting mulu', 'weekend ke pantai?', 'wkwk dasar', 'ngopi dimana nih ☕', 'Pesan ini telah dihapus', 'setuju 👍',
   'selamat pagi semua', 'selamat malam', 'hati-hati di jalan ya', 'makasih ya', 'maaf telat', 'jadi ke sana?', 'iya gas',
   'yap boleh', 'cek ini https://youtu.be/abc123', 'sticker omitted', 'image omitted', 'video omitted'];
+
+// ---------- Animasi emoji di slide (emoji -> jenis gerakan, lihat .ae-* di style.css) ----------
+// Emoji yang nggak ada di sini dapat gerakan "bob" (naik-turun pelan).
+const EMOJI_ANIM = Object.fromEntries(Object.entries({
+  flicker: '🔥',
+  look: '👀',
+  hop: '🦗',
+  wave: '👋',
+  beat: '❤️💖💕💗💓😍🥰👍',
+  shake: '😂🤣😭😆😹',
+  sway: '🌙🌅☕🍜',
+  spin: '☀️⚙️',
+  zap: '⚡',
+  crawl: '🐢',
+  flip: '⏳⌛',
+  flap: '🦇',
+  float: '👻',
+  drive: '🛵🚌🚗',
+  bow: '🙇🙏',
+  tilt: '❓🤔❗',
+  wiggle: '✏️🗑️🔗📎📜🗣️🖼️🎬🎭',
+  twinkle: '✨💡🌟⭐👑',
+  flash: '📸📷',
+  drop: '📍',
+}).flatMap(([kind, list]) => Array.from(list.replace(/\uFE0F/g, '')).map(e => [e, kind])));
