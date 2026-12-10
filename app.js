@@ -6,6 +6,10 @@ const pct = (a, b) => Math.round((a / b) * 100);
 const pad = n => String(n).padStart(2, '0');
 const fmtDate = (d, opt = {}) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', ...opt });
 const dayNum = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+// Jam mulai hari (diatur di halaman awal). Contoh 5: chat jam 02.00 masih dihitung hari sebelumnya.
+let DAY_START = 0;
+const shiftDay = d => new Date(d - DAY_START * 36e5);
+const dayOf = d => dayNum(shiftDay(d));
 const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const dur = min => min < 1 ? 'kurang dari 1 menit' : min < 60 ? `${Math.round(min)} menit` : `${Math.floor(min / 60)} jam ${Math.round(min % 60)} menit`;
 const durLong = min => min < 1440 ? dur(min) : `${Math.floor(min / 1440)} hari ${Math.floor((min % 1440) / 60)} jam`;
@@ -15,6 +19,10 @@ const RE_LINE = /^[\u200e\u200f\ufeff]*\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,
 const RE_EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*/gu;
 const RE_URL = /https?:\/\/\S+/gi;
 
+
+// Emoji pakai gambar Twemoji (jdecked/twemoji, lanjutan twitter/twemoji, emoji baru ikut). Kalau gagal dimuat, emoji bawaan sistem tetap tampil.
+const TWEMOJI = { base: 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/', folder: 'svg', ext: '.svg' };
+const emojify = el => { if (window.twemoji) twemoji.parse(el, TWEMOJI); };
 
 // ================== State ==================
 let ALL = [], chatName = 'Chat kamu', slides = [], cur = 0, cal = null;
@@ -114,7 +122,10 @@ function parseChat(text) {
       const rest = m[7];
       const i = rest.indexOf(': ');
       const txt = i > 0 ? rest.slice(i + 2) : '';
-      const isSystem = i < 1 || i > 60 || (/^\u200e/.test(txt) && RE_SYS.test(txt));
+      // Baris sistem: diawali tanda tak terlihat, atau kejadian atas nama pengekspor ("You pinned a message.")
+      const selfEvent = i > 0 && RE_SELF.test(rest.slice(0, i).replace(/[\u200e\u202f~]/g, '').trim()) && RE_SELF_EVENT.test(txt.replace(/^\u200e/, ''));
+      const isSystem = i < 1 || i > 60 || ((/^\u200e/.test(txt) || selfEvent) && RE_SYS.test(txt)) || (selfEvent && RE_DEL.test(txt))
+        || RE_SYS_STRICT.test(txt.replace(/^[‎‏]+/, ''));
       if (isSystem) { last = null; continue; }
       const who = rest.slice(0, i).replace(/^[~\s\u202f\u200e]+/, '').trim();
       if (!who) { last = null; continue; }
@@ -147,7 +158,7 @@ function parseChat(text) {
 
 // ================== Statistik ==================
 function computeStats(msgs) {
-  const P = new Map(), days = new Map(), emo = new Map(), wc = new Map();
+  const P = new Map(), days = new Map(), emo = new Map(), emoWho = new Map(), wc = new Map();
   const hours = Array(24).fill(0), wd = Array(7).fill(0);
   const inc = (map, k) => map.set(k, (map.get(k) || 0) + 1);
   let words = 0, media = 0, deleted = 0, laugh = 0, prev = null, longest = null, waitFrom = null;
@@ -164,10 +175,10 @@ function computeStats(msgs) {
 
     const h = m.d.getHours();
     hours[h]++;
-    wd[m.d.getDay()]++;
-    const dk = dayNum(m.d), monthKey = m.d.getFullYear() * 12 + m.d.getMonth();
+    wd[shiftDay(m.d).getDay()]++;
+    const dk = dayOf(m.d), monthKey = m.d.getFullYear() * 12 + m.d.getMonth();
     if (!days.has(dk)) firstOf.set(dk, m.who);
-    if (m.d.getHours() >= 5 && !openOf.has(dk)) openOf.set(dk, m.who); // pembuka hari = chat pertama setelah jam 05.00
+    if (!openOf.has(dk)) openOf.set(dk, m.who); // pembuka hari = chat pertama sejak hari dimulai (DAY_START)
     lastOf.set(dk, m.who); // pesan terakhir di hari yang sama (patokan: pergantian hari)
     inc(days, dk);
     inc(months, monthKey);
@@ -191,7 +202,11 @@ function computeStats(msgs) {
       if (t.replace(RE_URL, '').includes('?')) { p.q++; isQ = true; questions++; }
       const low = t.toLowerCase();
       for (const g of GREET) if (g.re.test(low)) { p.g[g.k] = (p.g[g.k] || 0) + 1; gt[g.k] = (gt[g.k] || 0) + 1; }
-      for (const e of t.match(RE_EMOJI) || []) inc(emo, e);
+      for (const e of t.match(RE_EMOJI) || []) {
+        inc(emo, e);
+        if (!emoWho.has(e)) emoWho.set(e, new Map());
+        inc(emoWho.get(e), m.who); // siapa saja yang pakai emoji ini
+      }
       if (RE_LAUGH.test(t)) { laugh++; p.laugh++; }
       const ws = t.toLowerCase().match(/\p{L}[\p{L}']*/gu) || [];
       words += ws.length;
@@ -230,7 +245,7 @@ function computeStats(msgs) {
   for (let i = 1; i < dn.length; i++) {
     const d = dn[i] - dn[i - 1] - 1;
     if (d > 0 && (!silence || d > silence.days)) {
-      silence = { days: d, from: new Date((dn[i - 1] + 1) * 864e5), to: new Date((dn[i] - 1) * 864e5), back: firstOf.get(dn[i]) };
+      silence = { days: d, from: new Date((dn[i - 1] + 1) * 864e5), to: new Date((dn[i] - 1) * 864e5), back: firstOf.get(dn[i]), backDay: dn[i] };
     }
   }
   const greet = GREET.filter(g => gt[g.k]).map(g => {
@@ -248,10 +263,14 @@ function computeStats(msgs) {
     spanDays: dn[dn.length - 1] - dn[0] + 1,
     first: msgs[0].d, last: msgs[msgs.length - 1].d,
     busiest: { date: new Date(busiest.d * 864e5), n: busiest.n },
+    // 5 pesan terakhir sebelum periode hening
+    silenceMsgs: silence ? (k => msgs.slice(Math.max(0, k - 5), k))(msgs.findIndex(m => dayOf(m.d) >= silence.backDay)) : [],
+    busiestMsgs: msgs.filter(m => dayOf(m.d) === busiest.d).slice(0, 10),
+    sessionMsgs: bestSes ? msgs.filter(m => m.d >= bestSes.start && m.d <= bestSes.end).slice(0, 10) : [],
     topHour: hours.indexOf(Math.max(...hours)),
     topWd: wd.indexOf(Math.max(...wd)),
     people: [...P.values()].sort((a, b) => b.n - a.n),
-    emojis: sorted(emo).slice(0, 10),
+    emojis: sorted(emo).slice(0, 10).map(([e, n]) => [e, n, sorted(emoWho.get(e))]),
     topWords: sorted(wc).slice(0, 10),
   };
 }
@@ -297,6 +316,27 @@ function buildSlides(S, year) {
   const top = S.people.slice(0, 8);
   const maxN = top[0].n;
   const maxH = Math.max(...S.hours) || 1;
+  // ---- Warna chart ----
+  // Orang: satu warna tetap per orang (6 teratas), sama di semua slide. Sisanya abu-abu.
+  const PAL = ['#6d28d9', '#0f766e', '#2563eb', '#facc15', '#16a34a', '#0891b2'];
+  const colorOf = new Map(S.people.slice(0, PAL.length).map((p, i) => [p.name, PAL[i]]));
+  const personColor = name => colorOf.get(name) || 'color-mix(in srgb, currentColor 28%, transparent)';
+  // Jam: warna per waktu (malam, pagi, siang, sore, malam)
+  const hourColor = hr => hr < 5 ? '#a78bfa' : hr < 11 ? '#facc15' : hr < 15 ? '#fb923c' : hr < 19 ? '#f472b6' : '#60a5fa';
+  // Hari & bulan: warna tetap per hari / per bulan
+  const DAY_COL = ['#be123c', '#6d28d9', '#0f766e', '#2563eb', '#c2410c', '#15803d', '#a21caf']; // Minggu..Sabtu
+  const monthColor = mo => `hsl(${mo * 30}, 70%, 36%)`;
+
+  // Gelembung chat ala WhatsApp, dipakai di hari paling sepi, hari paling heboh, dan obrolan terpanjang
+  const clip = t => t.length < 80 && RE_MEDIA.test(t) ? '📎 Media' : RE_DEL.test(t) ? '🚫 Pesan dihapus'
+    : (t.length > 90 ? t.slice(0, 88) + '…' : t) || '…';
+  const chatBubbles = (list, withDate = false) => `<div class="chat">${list.map(m => `
+        <div class="bubble">
+          <b style="color: color-mix(in srgb, ${personColor(m.who)} 55%, white)">${esc(m.who)}</b>
+          <span>${esc(clip(m.txt))}</span>
+          <time>${withDate ? fmtDate(m.d, { year: undefined }) + ' · ' : ''}${pad(m.d.getHours())}.${pad(m.d.getMinutes())}</time>
+        </div>`).join('')}
+      </div>`;
 
   // 1. Intro
   add('t-dark', `
@@ -350,7 +390,8 @@ function buildSlides(S, year) {
         <p class="kicker">Periode hening</p>
         <p class="big">${fmtDate(sl.from, { ...utc, year: undefined })} – ${fmtDate(sl.to, utc)}</p>
         ${sl.back ? `<p>Yang akhirnya buka obrolan lagi: <b>${esc(sl.back)}</b> 👋</p>` : ''}
-      </div>`);
+      </div>
+      ${S.silenceMsgs.length ? `<p class="kicker">Pesan terakhir sebelum hening</p>${chatBubbles(S.silenceMsgs, true)}` : ''}`);
   }
 
   // Bulan paling rame
@@ -365,7 +406,7 @@ function buildSlides(S, year) {
       <p class="kicker">Bulan paling rame</p>
       <h2>${mTop.name} ${mTop.y}</h2>
       <p class="big">${fmt(mTop.n)} pesan</p>
-      <div class="hours">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} pesan"></span>`).join('')}</div>
+      <div class="hours">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" style="background: ${monthColor(MON.indexOf(x.name))}; opacity: ${x === mTop ? 1 : .7}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} pesan"></span>`).join('')}</div>
       <div class="hours-lbl${few ? ' few' : ''}">${few
         ? ms.map(x => `<span>${x.name.slice(0, 3)}</span>`).join('')
         : `<span>${ms[0].name.slice(0, 3)} ${ms[0].y}</span><span>${ms[ms.length - 1].name.slice(0, 3)} ${ms[ms.length - 1].y}</span>`}</div>
@@ -376,19 +417,32 @@ function buildSlides(S, year) {
       </div>`);
   }
 
-  // 4. Paling cerewet
+  // 4. Paling cerewet: podium 3 besar + daftar sisanya
+  const initials = name => esc(name.split(/s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
+  const inkOn = c => (c === '#facc15' ? '#2b2100' : '#ffffff');
+  const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="background: ${personColor(p.name)}; color: ${inkOn(personColor(p.name))}">${initials(p.name)}</span>`;
   add('t-coral', `
     <p class="kicker">Si paling cerewet</p>
-    <h2>${esc(top[0].name)}</h2>
-    <p>mengirim <b>${fmt(top[0].n)}</b> pesan (${pct(top[0].n, S.total)}% dari semua chat)</p>
-    <div class="rank">${top.map((p, i) => `
-      <div class="rank-row">
-        <span class="pos">${i + 1}</span>
+    <h2>👑 ${esc(top[0].name)}</h2>
+    <p>mengirim <b>${fmt(top[0].n)}</b> pesan, alias <b>${pct(top[0].n, S.total)}%</b> dari semua chat</p>
+    <div class="podium">${[1, 0, 2].filter(i => top[i]).map(i => `
+      <div class="pod${i === 0 ? ' first' : ''}">
+        ${avatar(top[i], i === 0 ? 'lg' : '')}
+        <span class="pod-name">${esc(top[i].name)}</span>
+        <span class="pod-val">${fmt(top[i].n)} · ${pct(top[i].n, S.total)}%</span>
+        <div class="pod-col"><span class="pod-bar" style="background: ${personColor(top[i].name)}" data-h="${30 + 70 * (top[i].n / maxN)}"><b style="color: ${inkOn(personColor(top[i].name))}">${i + 1}</b></span></div>
+      </div>`).join('')}
+    </div>
+    ${top.length > 3 ? `<div class="rest">${top.slice(3).map((p, k) => `
+      <div class="rest-row">
+        <span class="pos">${k + 4}</span>
+        ${avatar(p, 'sm')}
         <span class="name">${esc(p.name)}</span>
-        <span class="track"><span class="fill" data-w="${(p.n / maxN) * 100}"></span></span>
+        <span class="track"><span class="fill" style="background: ${personColor(p.name)}" data-w="${(p.n / maxN) * 100}"></span></span>
         <span class="val">${fmt(p.n)}</span>
       </div>`).join('')}
-    </div>`);
+    </div>` : ''}
+    ${S.people.length > top.length ? `<p class="muted">+${fmt(S.people.length - top.length)} orang lainnya</p>` : ''}`);
 
   // Si paling jarang bersuara
   if (S.people.length >= 2) {
@@ -439,7 +493,7 @@ function buildSlides(S, year) {
     <div class="num">${pad(h)}.00</div>
     <p class="big">${persona[0]}</p>
     <p class="muted">${persona[1]}</p>
-    <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} pesan"></span>`).join('')}</div>
+    <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" style="background: ${hourColor(i)}; opacity: ${i === h ? 1 : .6}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} pesan"></span>`).join('')}</div>
     <div class="hours-lbl"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`);
 
   // Breakdown per jam: rata-rata dibagi jumlah hari aktif
@@ -451,7 +505,7 @@ function buildSlides(S, year) {
     <div class="per-hour">${S.hours.map((v, i) => `
       <div class="ph${i === h ? ' hi' : ''}">
         <span>${pad(i)}.00</span>
-        <span class="track"><span class="fill" data-w="${(v / maxH) * 100}"></span></span>
+        <span class="track"><span class="fill" style="background: ${hourColor(i)}" data-w="${(v / maxH) * 100}"></span></span>
         <b>${avg(v)}</b>
         <small>${fmt(v)}</small>
       </div>`).join('')}
@@ -465,7 +519,7 @@ function buildSlides(S, year) {
     <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
       <div class="rank-row" style="grid-template-columns: 70px 1fr auto;">
         <span class="name">${DAYS[d]}</span>
-        <span class="track"><span class="fill" data-w="${(S.wd[d] / maxWd) * 100}"></span></span>
+        <span class="track"><span class="fill" style="background: ${DAY_COL[d]}" data-w="${(S.wd[d] / maxWd) * 100}"></span></span>
         <span class="val">${fmt(S.wd[d])}</span>
       </div>`).join('')}
     </div>
@@ -474,6 +528,15 @@ function buildSlides(S, year) {
       <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
       <p><b>${fmt(S.busiest.n)}</b> pesan dalam sehari. Ada apa tuh? 👀</p>
     </div>`);
+
+  // 10 pesan pertama di hari paling heboh, biar tahu konteksnya
+  if (S.busiestMsgs.length) {
+    add('t-dark', `
+      <p class="kicker">Ada apa di hari paling heboh?</p>
+      <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
+      <p class="muted">${S.busiestMsgs.length} pesan pertama hari itu, dari total ${fmt(S.busiest.n)} pesan</p>
+      ${chatBubbles(S.busiestMsgs)}`);
+  }
 
   // Obrolan terpanjang
   const ss = S.session;
@@ -490,6 +553,13 @@ function buildSlides(S, year) {
         <p><b>${fmt(ss.n)}</b> pesan tanpa jeda lebih dari 30 menit</p>
         <p class="muted">Paling aktif: ${esc(sw[0][0])} (${fmt(sw[0][1])} pesan)</p>
       </div>`);
+    if (S.sessionMsgs.length) {
+      add('t-dark', `
+        <p class="kicker">Gimana obrolan terpanjang dimulai?</p>
+        <p class="big">${fmtDate(ss.start, { weekday: 'long', month: 'long' })}, jam ${clock(ss.start)}</p>
+        <p class="muted">${S.sessionMsgs.length} pesan pertama, dari total ${fmt(ss.n)} pesan di obrolan itu</p>
+        ${chatBubbles(S.sessionMsgs)}`);
+    }
   }
 
   // Pembuka & penutup chat harian (patokan: hari kalender, 00.00–23.59)
@@ -509,7 +579,7 @@ function buildSlides(S, year) {
       <p class="big">Siapa yang selalu mulai dan siapa yang selalu pamit?</p>
       ${dayBox('🌅 Paling sering buka obrolan di hari itu', 'first', S.openDays)}
       ${dayBox('🌙 Paling sering chat terakhir di hari itu', 'last', S.activeDays)}
-      <p class="muted">Pembuka = chat pertama setelah jam 05.00 pagi (chat tengah malam nggak dihitung). Penutup = chat terakhir sebelum jam 24.00.</p>`);
+      <p class="muted">Hari dihitung mulai jam ${pad(DAY_START)}.00. Pembuka = chat pertama sejak jam itu, penutup = chat terakhir sebelum hari berikutnya dimulai.</p>`);
   }
 
   // Tanya jawab
@@ -590,13 +660,29 @@ function buildSlides(S, year) {
       ${topM ? `<p class="muted">Paling banyak media di bulan ${MON[topM[0] % 12]} ${Math.floor(topM[0] / 12)}: ${fmt(topM[1])} media.</p>` : ''}` : ''}`);
   }
 
-  // 7. Emoji
+  // 7. Emoji + porsi pemakainya
   if (S.emojis.length) {
+    const paint = w => `background: ${personColor(w)}`;
+    const parts = (who, n) => { // 4 pemakai teratas + sisanya
+      const top = who.slice(0, 4), rest = n - top.reduce((a, [, c]) => a + c, 0);
+      return rest > 0 ? [...top, ['Lainnya', rest]] : top;
+    };
+    const bar = (ps, n) => `<div class="share">${ps.map(([w, c], i) => `<span style="flex: ${c}; ${paint(w)}" title="${esc(w)} · ${pct(c, n)}%"></span>`).join('')}</div>`;
+    const [e0, n0, w0] = S.emojis[0], p0 = parts(w0, n0);
     add('t-pink', `
       <p class="kicker">Emoji andalan</p>
-      <div class="emoji-hero">${esc(S.emojis[0][0])}</div>
-      <p class="big">dipakai ${fmt(S.emojis[0][1])} kali</p>
-      <div class="chips">${S.emojis.slice(1).map(([e, n]) => `<span class="chip"><span class="e">${esc(e)}</span>${fmt(n)}</span>`).join('')}</div>`);
+      <div class="emoji-hero">${esc(e0)}</div>
+      <p class="big">dipakai ${fmt(n0)} kali</p>
+      <p class="muted">Paling sering dipakai <b>${esc(w0[0][0])}</b> (${pct(w0[0][1], n0)}%)</p>
+      ${bar(p0, n0)}
+      <div class="share-lg">${p0.map(([w, c], i) => `<span><i style="${paint(w)}"></i>${esc(w)} <b>${pct(c, n0)}%</b></span>`).join('')}</div>
+      ${S.emojis.length > 1 ? `<div class="emo-rows">${S.emojis.slice(1, 6).map(([e, n, who]) => `
+        <div class="emo-row">
+          <span class="e">${esc(e)}</span>
+          <span class="emo-n">${fmt(n)}</span>
+          ${bar(parts(who, n), n)}
+          <span class="emo-top"><i style="${paint(who[0][0])}"></i>${esc(who[0][0])} ${pct(who[0][1], n)}%</span>
+        </div>`).join('')}</div>` : ''}`);
   }
 
   // 8. Kata favorit
@@ -687,6 +773,7 @@ function renderCalendar() {
 
 // ================== Navigasi story ==================
 function startStory() {
+  DAY_START = +$('#dayStart').value || 0;
   const y = $('#year').value;
   const msgs = y === 'all' ? ALL : ALL.filter(m => m.d.getFullYear() === +y);
   if (!msgs.length) { showMsg('Nggak ada pesan di tahun itu.', true); return; }
@@ -711,6 +798,7 @@ function go(i) {
   const frame = $('#frame'), slide = $('#slide');
   frame.className = 'frame ' + slides[i].theme;
   slide.innerHTML = slides[i].html;
+  emojify(slide);
   slide.scrollTop = 0;
   [...$('#bars').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'now' : ''; });
   $('.hint').hidden = i === slides.length - 1;
@@ -783,3 +871,4 @@ function makeSample() {
   }
   return out.sort((a, b) => a.d - b.d);
 }
+emojify(document.body); // emoji di halaman awal

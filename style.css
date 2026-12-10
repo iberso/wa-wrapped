@@ -240,3 +240,65 @@ select {
 
 /* 3D background */
 .gl { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+
+/* Emoji share */
+.share { display: flex; height: 14px; border-radius: 8px; overflow: hidden; gap: 2px; }
+.share span { min-width: 3px; }
+.share-lg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.share-lg span { display: flex; align-items: center; gap: 6px; }
+.share-lg i { width: 10px; height: 10px; border-radius: 3px; }
+.emo-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.emo-row { display: grid; grid-template-columns: 28px 44px 1fr minmax(0, 110px); gap: 10px; align-items: center; font-size: 13px; }
+.emo-row .e { font-size: 22px; }
+.emo-row .share { height: 10px; }
+.emo-n { font-weight: 700; font-variant-numeric: tabular-nums; }
+.emo-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+.emo-top i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+/* Twemoji */
+img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.1em; }
+
+/* Chat bubbles (hari paling heboh) */
+.chat { display: flex; flex-direction: column; gap: 6px; }
+.bubble { align-self: flex-start; max-width: 92%; display: flex; flex-direction: column; padding: 6px 10px 4px; border-radius: 10px 10px 10px 2px; background: #202c33; font-size: 14px; line-height: 1.35; }
+.bubble b { font-size: 12px; }
+.bubble span { white-space: pre-line; overflow-wrap: anywhere; }
+.bubble time { align-self: flex-end; font-size: 10px; opacity: .55; }
+
+/* Privacy card (home) */
+.privacy-card { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 16px; background: rgba(37, 211, 102, .08); border: 1px solid rgba(37, 211, 102, .35); }
+.privacy-card strong { font-size: 16px; }
+.privacy-card ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; color: #c9d3d8; font-size: 14px; line-height: 1.5; }
+.privacy-card b { color: #e9edef; }
+.privacy-card small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+/* Copyright (home) */
+.copyright { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; color: var(--muted); }
+.copyright a { color: var(--wa); font-weight: 600; text-decoration: none; }
+.copyright a:hover { text-decoration: underline; }
+
+/* Settings (home) */
+.settings { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; border-radius: 16px; background: #111b21; border: 1px solid var(--line); }
+.settings > strong { font-size: 15px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.setting span { display: flex; flex-direction: column; gap: 2px; }
+.setting b { font-size: 14px; }
+.setting small { font-size: 12px; line-height: 1.45; color: var(--muted); }
+.setting select { flex-shrink: 0; }
+.setting .hint-sm { margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); font-size: 11.5px; }
+
+/* Si paling cerewet: podium */
+.avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; font-size: 15px; font-weight: 800; letter-spacing: -.02em; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, transparent), 0 4px 14px rgba(0, 0, 0, .18); }
+.avatar.lg { width: 58px; height: 58px; font-size: 19px; }
+.avatar.sm { width: 26px; height: 26px; font-size: 10px; box-shadow: none; }
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; margin-top: 10px; }
+.pod { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.pod-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14px; }
+.pod.first .pod-name { font-size: 16px; }
+.pod-val { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
+.pod-col { width: 100%; height: 140px; display: flex; align-items: flex-end; margin-top: 4px; }
+.pod-bar { width: 100%; height: 0; border-radius: 12px 12px 4px 4px; display: flex; justify-content: center; padding-top: 8px; transition: height 1s cubic-bezier(.2, .8, .2, 1); }
+.pod-bar b { font-size: 26px; font-weight: 800; line-height: 1; }
+.rest { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.rest-row { display: grid; grid-template-columns: 16px 26px minmax(0, 90px) 1fr auto; gap: 8px; align-items: center; font-size: 14px; }
+.rest-row .track { height: 8px; }

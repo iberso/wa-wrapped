@@ -6,7 +6,22 @@ const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const MON = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 // ---------- Pesan sistem, media, dan pesan dihapus ----------
-const RE_SYS = /end-to-end|enkripsi|terenkripsi|created (the )?group|membuat grup|added|menambahkan|changed|mengubah|left|keluar|joined|bergabung|removed|mengeluarkan/i;
+const RE_SYS = /pinned|unpinned|menyematkan|melepas sematan|end-to-end|enkripsi|terenkripsi|created (the )?group|membuat grup|added|menambahkan|changed|mengubah|left|keluar|joined|bergabung|removed|mengeluarkan/i;
+// Kejadian yang ditulis atas nama pengekspor, misal "You: You pinned a message."
+const RE_SELF = /^(you|anda|kamu)$/i;            // nama pengirim = si pengekspor
+const RE_SELF_EVENT = /^(you|anda|kamu)\s/i;     // teks diawali "You ..." (kejadian, bukan pesan)
+// Kalimat sistem WhatsApp yang selalu dibuang, siapa pun "pengirimnya" (sering atas nama grup)
+const RE_SYS_STRICT = new RegExp([
+  /^(messages and calls are end-to-end encrypted|messages to this group are now secured|pesan dan panggilan (terenkripsi|dienkripsi) (secara )?end-to-end)/,
+  /\bcreated (the )?group\b|\bmembuat grup\b/,
+  /\badded you\.?$|\bmenambahkan (anda|kamu)\.?$/,
+  /joined using this group's invite link|bergabung (menggunakan|dengan|melalui) tautan undangan/,
+  /changed (the subject|this group's icon|the group description|the group name|this group's settings|the settings)/,
+  /mengubah (subjek|ikon grup|deskripsi grup|nama grup|setelan grup)/,
+  /security code with .+ changed|kode keamanan .+ berubah/,
+  /(turned (on|off)|mengaktifkan|menonaktifkan) (disappearing messages|pesan sementara)/,
+  /you're now an admin|sekarang (adalah )?admin/,
+].map(r => r.source).join('|'), 'i');
 const RE_EDIT = /<(this message was edited|pesan ini diedit)>/gi;
 const RE_MEDIA = /omitted|tidak disertakan|dihilangkan|file attached|file terlampir|<media/i;
 const RE_DEL = /pesan ini (telah )?dihapus|menghapus pesan ini|this message was deleted|you deleted this message/i;

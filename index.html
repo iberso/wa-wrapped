@@ -14,6 +14,16 @@
     <h1>WhatsApp <span>Wrapped</span></h1>
     <p class="sub">Drop file ekspor chat WhatsApp, lihat rekap obrolan kalian setahun ini.</p>
 
+    <section class="privacy-card" aria-label="Privasi">
+      <strong>🔒 Chat kamu tetap di perangkat kamu</strong>
+      <ul>
+        <li>File chat dibaca dan diproses <b>langsung di browser ini</b>, secara lokal.</li>
+        <li>Isi chat <b>tidak diupload</b> dan <b>tidak disimpan di server</b> mana pun.</li>
+        <li>Nggak ada yang disimpan di perangkat juga. Tutup atau refresh tab, datanya langsung hilang.</li>
+      </ul>
+      <small>Yang diunduh dari internet cuma font, animasi, dan gambar emoji. Isi chat kamu nggak ikut dikirim.</small>
+    </section>
+
     <label id="drop" class="drop" for="file">
       <input type="file" id="file" accept=".txt,.zip" hidden>
       <div class="drop-icon">⬆</div>
@@ -30,6 +40,18 @@
       <button id="start" class="btn">Lihat Wrapped ✨</button>
     </div>
 
+    <section class="settings" aria-label="Pengaturan">
+      <strong>⚙️ Pengaturan</strong>
+      <label class="setting">
+        <span>
+          <b>Hari dimulai jam</b>
+          <small>Chat sebelum jam ini dihitung sebagai hari sebelumnya. Cocok buat grup yang suka begadang.</small>
+          <small class="hint-sm">💡 Contoh: kalau diset 05.00, chat jam 02.00 Minggu dini hari masuk hitungan hari Sabtu. Dipakai untuk siapa yang buka &amp; tutup obrolan, kalender, streak, hari favorit, serta hari paling heboh &amp; paling sepi. Chart per jam tetap pakai jam asli.</small>
+        </span>
+        <select id="dayStart"><option value="0">00.00</option><option value="1">01.00</option><option value="2">02.00</option><option value="3">03.00</option><option value="4">04.00</option><option value="5">05.00</option><option value="6">06.00</option><option value="7">07.00</option><option value="8">08.00</option><option value="9">09.00</option><option value="10">10.00</option><option value="11">11.00</option><option value="12">12.00</option></select>
+      </label>
+    </section>
+
     <button id="demo" class="btn ghost">Coba pakai chat contoh</button>
 
     <details class="howto">
@@ -39,7 +61,8 @@
       <p>Hasilnya file <code>.txt</code> atau <code>.zip</code>. Dua-duanya bisa langsung di-drop di sini.</p>
     </details>
 
-    <p class="privacy">🔒 Semua diproses di browser kamu. Nggak ada data yang diupload ke mana pun.</p>
+    <footer class="copyright">© 2026 WhatsApp Wrapped by <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a></footer>
+
   </main>
 
   <section id="story" class="story" hidden>
@@ -52,6 +75,7 @@
   </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js"></script>
   <script src="dictionary.js"></script>
   <script src="scene3d.js"></script>
   <script src="app.js"></script>
