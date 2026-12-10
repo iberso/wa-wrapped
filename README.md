@@ -101,6 +101,7 @@ npx serve .
 
 - [Three.js r128](https://threejs.org/) untuk animasi latar belakang
 - [Twemoji (jdecked)](https://github.com/jdecked/twemoji) agar emoji tampil sama di semua perangkat
+- [html2canvas-pro](https://github.com/yorickshan/html2canvas-pro) untuk mengubah slide jadi gambar 9:16 saat tombol **Share ke IG Story** ditekan (baru diunduh saat itu)
 - Google Fonts: Plus Jakarta Sans (halaman depan) dan Poppins (slide)
 
 ## Deploy

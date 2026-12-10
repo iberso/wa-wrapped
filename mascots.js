@@ -3,30 +3,6 @@
 // Jangkrik (hari paling sepi) ada di app.js: CRICKET_SVG.
 
 const MASCOTS = {
-  // 🗣️ Si paling cerewet: yang kiri ngoceh terus (mulut gerak, bubble muncul bergantian),
-  // yang kanan cuma bisa ngangguk "iya". Warna badan diatur lewat --p1 / --p2.
-  talk: `
-  <svg viewBox="0 0 220 150">
-    <g class="tk-b tk-b1"><rect x="70" y="2" width="50" height="22" rx="11"/><text x="95" y="17">wkwk</text></g>
-    <g class="tk-b tk-b2"><rect x="110" y="26" width="62" height="22" rx="11"/><text x="141" y="41">eh btw</text></g>
-    <g class="tk-b tk-b3"><rect x="86" y="50" width="70" height="22" rx="11"/><text x="121" y="65">terus ya…</text></g>
-    <g class="tk-b tk-b4"><rect x="170" y="52" width="38" height="20" rx="10"/><text x="189" y="66">iya</text></g>
-    <path class="tk-body1" d="M14 150 Q14 112 56 110 Q98 112 98 150 Z"/>
-    <g class="tk-head1">
-      <circle class="tk-skin" cx="56" cy="82" r="26"/>
-      <path class="tk-hair" d="M30 80 Q28 54 56 54 Q84 54 82 78 Q72 66 56 68 Q40 66 30 80 Z"/>
-      <circle class="tk-eye" cx="50" cy="82" r="2.8"/><circle class="tk-eye" cx="66" cy="82" r="2.8"/>
-      <ellipse class="tk-mouth" cx="60" cy="94" rx="7" ry="5"/>
-    </g>
-    <path class="tk-body2" d="M140 150 Q140 120 172 118 Q204 120 204 150 Z"/>
-    <g class="tk-head2">
-      <circle class="tk-skin" cx="172" cy="96" r="21"/>
-      <path class="tk-hair" d="M151 94 Q151 74 172 74 Q193 74 193 92 Q184 84 172 85 Q160 84 151 94 Z"/>
-      <path class="tk-lid" d="M161 97 h7 M175 97 h7"/>
-      <path class="tk-lid" d="M166 106 h8"/>
-    </g>
-  </svg>`,
-
   // 👻 Hantu grup: melayang, berkedip, melambai
   ghost: `
   <svg viewBox="0 0 100 120">

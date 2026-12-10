@@ -10,6 +10,7 @@ const RE_SYS = /pinned|unpinned|menyematkan|melepas sematan|end-to-end|enkripsi|
 // Kejadian yang ditulis atas nama pengekspor, misal "You: You pinned a message."
 const RE_SELF = /^(you|anda|kamu)$/i;            // nama pengirim = si pengekspor
 const RE_SELF_EVENT = /^(you|anda|kamu)\s/i;     // teks diawali "You ..." (kejadian, bukan pesan)
+const RE_BOT = /^meta\s*ai$/i;                   // pengirim bot (Meta AI): balasannya nggak dihitung
 // Kalimat sistem WhatsApp yang selalu dibuang, siapa pun "pengirimnya" (sering atas nama grup)
 const RE_SYS_STRICT = new RegExp([
   /^(messages and calls are end-to-end encrypted|messages to this group are now secured|pesan dan panggilan (terenkripsi|dienkripsi) (secara )?end-to-end)/,

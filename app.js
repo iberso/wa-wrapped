@@ -15,6 +15,9 @@ const dur = min => min < 1 ? 'kurang dari 1 menit' : min < 60 ? `${Math.round(mi
 const durLong = min => min < 1440 ? dur(min) : `${Math.floor(min / 1440)} hari ${Math.floor((min % 1440) / 60)} jam`;
 
 // ================== Regex ==================
+// Tag orang: "@⁨Andi Pratama⁩" (ekspor baru membungkus nama dengan U+2068/U+2069), "@Andi", atau "@628123…".
+// Dibuang sebelum menghitung kata, biar nama yang di-tag nggak masuk "kata paling sering".
+const RE_MENTION = /@⁨[^⁩]*⁩|@[\p{L}\p{N}_.]+/gu;
 const RE_LINE = /^[\u200e\u200f\ufeff]*\[?(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?:\s*([AaPp])\.?\s?[Mm]\.?)?\]?\s*(?:[-–]\s*)?(.*)$/;
 const RE_EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*/gu;
 const RE_URL = /https?:\/\/\S+/gi;
@@ -173,8 +176,11 @@ function parseChat(text) {
       const isSystem = i < 1 || i > 60 || ((/^\u200e/.test(txt) || selfEvent) && RE_SYS.test(txt)) || (selfEvent && RE_DEL.test(txt))
         || RE_SYS_STRICT.test(txt.replace(/^[‎‏]+/, ''));
       if (isSystem) { last = null; continue; }
-      const who = rest.slice(0, i).replace(/^[~\s\u202f\u200e]+/, '').trim();
-      if (!who) { last = null; continue; }
+      // Nama pengirim dibersihkan dari karakter arah teks tak terlihat (di mana pun posisinya) dan spasi aneh,
+      // biar "Andi" dan "Andi\u200e" nggak jadi dua orang, dan "\u2068Meta AI\u2069" tetap kena filter bot
+      const who = rest.slice(0, i).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+        .replace(/[\s\u00a0\u202f]+/g, ' ').replace(/^[~ ]+/, '').trim();
+      if (!who || RE_BOT.test(who)) { last = null; continue; } // baris lanjutan balasan bot ikut terbuang
       last = { a: +m[1], b: +m[2], c: +m[3], h: +m[4], mi: +m[5], s: +(m[6] || 0), ap: m[7], who, txt };
       raw.push(last);
     } else if (last) {
@@ -219,7 +225,7 @@ function computeStats(msgs) {
 
   for (const m of msgs) {
     let p = P.get(m.who);
-    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0, dayset: new Set(), maxGap: 0, hr: Array(24).fill(0), wdc: Array(7).fill(0), mon: new Map() });
+    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0, dayset: new Set(), maxGap: 0, hr: Array(24).fill(0), wdc: Array(7).fill(0), mon: new Map(), snip: new Map() });
     p.n++;
 
     const h = m.d.getHours();
@@ -257,7 +263,18 @@ function computeStats(msgs) {
         inc(emoWho.get(e), m.who); // siapa saja yang pakai emoji ini
       }
       if (RE_LAUGH.test(t)) { laugh++; p.laugh++; }
-      const ws = t.toLowerCase().match(/\p{L}[\p{L}']*/gu) || [];
+      // Potongan pesan asli (kata-kata awal selama muat 8 huruf, sisanya "…") buat bubble di animasi "si paling cerewet".
+      // Tanpa link, tag, dan emoji (emoji di dalam SVG nggak bisa diganti Twemoji).
+      const sn = t.replace(RE_URL, ' ').replace(RE_MENTION, ' ').replace(RE_EMOJI, ' ').replace(/[️‍]/g, '')
+        .toLowerCase().trim().split(/\s+/).filter(Boolean);
+      if (sn.length) {
+        const len = x => Array.from(x).length;
+        let cut = '';
+        for (const w of sn) { const c = cut ? cut + ' ' + w : w; if (len(c) > 8) break; cut = c; }
+        if (!cut) cut = Array.from(sn[0]).slice(0, 7).join(''); // kata pertama kepanjangan
+        inc(p.snip, cut === sn.join(' ') ? cut : cut + '…');
+      }
+      const ws = t.replace(RE_MENTION, ' ').toLowerCase().match(/\p{L}[\p{L}']*/gu) || [];
       words += ws.length;
       p.w += ws.length;
       for (const w of ws) if (w.length > 2 && !STOP.has(w) && !RE_LAUGH_W.test(w)) inc(wc, w);
@@ -274,7 +291,7 @@ function computeStats(msgs) {
     // waitFrom = pesan pertama dari rentetan yang belum dibales
     if (prev && prev.who !== m.who) {
       const wait = (m.d - waitFrom.d) / 60000;
-      if (!longest || wait > longest.gap) longest = { gap: wait, who: m.who, to: prev.who, at: waitFrom.d };
+      if (!longest || wait > longest.gap) longest = { gap: wait, who: m.who, to: prev.who, at: waitFrom.d, ask: waitFrom.txt, reply: m.txt, replyAt: m.d };
     }
     if (!prev || prev.who !== m.who) waitFrom = m;
     prev = m;
@@ -306,10 +323,11 @@ function computeStats(msgs) {
   for (const [d, n] of days) if (n > busiest.n) busiest = { d, n };
 
   const sorted = map => [...map.entries()].sort((a, b) => b[1] - a[1]);
+  for (const p of P.values()) { p.snips = sorted(p.snip).slice(0, 8).map(([t]) => t); delete p.snip; } // 8 potongan paling sering
   const topW = sorted(wc).slice(0, 10), wWho = new Map(topW.map(([w]) => [w, new Map()]));
   for (const m of msgs) {
     if ((m.txt.length < 80 && RE_MEDIA.test(m.txt)) || RE_DEL.test(m.txt)) continue;
-    for (const w of m.txt.toLowerCase().match(/\p{L}[\p{L}']*/gu) || []) if (wWho.has(w)) inc(wWho.get(w), m.who);
+    for (const w of m.txt.replace(RE_MENTION, ' ').toLowerCase().match(/\p{L}[\p{L}']*/gu) || []) if (wWho.has(w)) inc(wWho.get(w), m.who);
   }
   return {
     total: msgs.length, hasSec: msgs.some(m => m.d.getSeconds()), words, media, deleted, laugh, hours, wd, streak, days, longest,
@@ -381,8 +399,7 @@ function buildSlides(S, year) {
   const personColor = name => colorOf.get(name) || 'color-mix(in srgb, currentColor 28%, transparent)';
   // Jam: warna per waktu (malam, pagi, siang, sore, malam)
   const hourColor = hr => hr < 5 ? '#a78bfa' : hr < 11 ? '#facc15' : hr < 15 ? '#fb923c' : hr < 19 ? '#f472b6' : '#60a5fa';
-  // Hari & bulan: warna tetap per hari / per bulan
-  const DAY_COL = ['#be123c', '#6d28d9', '#0f766e', '#2563eb', '#c2410c', '#15803d', '#a21caf']; // Minggu..Sabtu
+  // Bulan: warna tetap per bulan
   const monthColor = mo => `hsl(${mo * 30}, 70%, 36%)`;
 
   // Gelembung chat ala WhatsApp, dipakai di hari paling sepi, hari paling heboh, dan obrolan terpanjang
@@ -411,6 +428,16 @@ function buildSlides(S, year) {
     if (!top.length) return '';
     return `<div class="who-strip">${label ? `<small class="ws-label">${label}</small>` : ''}${top.map(([w, c]) => `<span class="ws-chip">${avatar({ name: w }, 'xs')}<span class="ws-name">${esc(w)}</span><b>${fmt(c)}${unit}</b></span>`).join('')}${more > 0 ? `<span class="ws-more">+${fmt(more)} lainnya</span>` : ''}</div>`;
   };
+
+  // Bar porsi per orang, dipakai di slide hari favorit, sapaan, emoji & kata
+  const paint = w => `background: ${personColor(w)}`;
+  const parts = (who, n) => { // 4 pemakai teratas + sisanya
+    const top = who.slice(0, 4), rest = n - top.reduce((a, [, c]) => a + c, 0);
+    return rest > 0 ? [...top, ['Lainnya', rest]] : top;
+  };
+  // Label di dalam potongan bar: "jumlah · persen" kalau muat, cuma persen kalau sempit, kosong kalau terlalu kecil
+  const segLabel = (c, n, [full, only]) => { const p = (c / n) * 100; return p >= full ? `${fmt(c)} · ${Math.round(p)}%` : p >= only ? `${Math.round(p)}%` : ''; };
+  const bar = (ps, n, fit = [20, 8]) => `<div class="share">${ps.map(([w, c]) => `<span style="flex: ${c}; ${paint(w)}; color: ${inkOn(personColor(w))}" title="${esc(w)} · ${fmt(c)} · ${pct(c, n)}%">${segLabel(c, n, fit)}</span>`).join('')}</div>`;
 
   // 1. Intro
   add('t-dark', `
@@ -520,11 +547,38 @@ function buildSlides(S, year) {
   }
 
   // 4. Paling cerewet: dua orang ngobrol + peringkat bubble chat
-  const t0 = top[0], t1 = top[1] || top[0];
+  const t0 = top[0];
+  // Kerumunan ngobrol: 1 karakter per orang (maks 6). Makin banyak bubble chat-nya, makin cepat mulutnya,
+  // makin sering kepalanya goyang, dan makin banyak bubble (potongan pesan aslinya) yang muncul. Yang < 15% dari si paling cerewet cuma diam & ngangguk.
+  const crowd = top.slice(0, 6), CW = 64;
+  const usedSnip = new Set();
+  const crowdSvg = crowd.map((p, i) => {
+    const mine = p.snips.filter(t => !usedSnip.has(t)).slice(0, 3);
+    mine.forEach(t => usedSnip.add(t));
+    const r = p.n / maxN, cx = 32 + i * CW, quiet = r < .15, col = personColor(p.name);
+    const sp = (.16 + (1 - r) * .4).toFixed(2), bd = (2.2 + (1 - r) * 2.5).toFixed(1);
+    const nb = quiet ? 0 : Math.min(mine.length, Math.max(1, Math.round(r * 3)));
+    const bubbles = Array.from({ length: nb }, (_, k) => {
+      const t = mine[k], w = Math.min(CW - 2, Array.from(t).length * 5.6 + 12), y = 58 - k * 22, x = cx - w / 2;
+      return `<g class="cw-b" style="--bd: ${bd}s; --dl: ${(k * bd / nb / 1.5 + i * .3).toFixed(2)}s"><rect x="${x}" y="${y}" width="${w}" height="18" rx="9"/><text x="${x + w / 2}" y="${y + 12.5}">${esc(t)}</text></g>`;
+    }).join('');
+    const face = quiet
+      ? `<path class="tk-lid" d="M${cx - 9} 101 h6 M${cx + 3} 101 h6 M${cx - 4} 110 h8"/>`
+      : `<circle class="tk-eye" cx="${cx - 6}" cy="100" r="2.4"/><circle class="tk-eye" cx="${cx + 6}" cy="100" r="2.4"/><ellipse class="cw-mouth" cx="${cx + 1}" cy="110" rx="5" ry="3.6"/>`;
+    return {
+      body: `<g class="cw-person${quiet ? ' quiet' : ''}" style="--sp: ${sp}s">
+        <path d="M${cx - 26} 150 Q${cx - 26} 122 ${cx} 120 Q${cx + 26} 122 ${cx + 26} 150 Z" fill="${col}"/>
+        <text class="cw-ini" x="${cx}" y="143" fill="${inkOn(col)}">${initials(p.name)}</text>
+        <g class="cw-head"><circle class="tk-skin" cx="${cx}" cy="100" r="18"/>
+          <path class="tk-hair" d="M${cx - 18} 98 Q${cx - 19} 80 ${cx} 80 Q${cx + 19} 80 ${cx + 18} 96 Q${cx + 10} 88 ${cx} 89 Q${cx - 10} 88 ${cx - 18} 98 Z"/>${face}</g>
+      </g>`,
+      bubbles,
+    };
+  });
   add('t-coral', `
     <p class="kicker">Si paling cerewet</p>
     <div class="chatty-hero">
-      <div class="talk-wrap" style="--p1: ${personColor(t0.name)}; --p2: ${personColor(t1.name)}">${mascot('talk')}</div>
+      <div class="mascot m-talk crowd" aria-hidden="true" style="max-width: ${crowd.length * 92}px"><svg viewBox="0 0 ${crowd.length * CW} 150">${crowdSvg.map(c => c.body).join('')}${crowdSvg.map(c => c.bubbles).join('')}</svg></div>
       <div class="chatty-who">
         <h2>${esc(t0.name)}</h2>
         <p><b>${fmt(t0.n)}</b> bubble chat · <b>${pct(t0.n, S.total)}%</b> dari semua chat</p>
@@ -609,12 +663,13 @@ function buildSlides(S, year) {
       </div>` : ''}
       <div class="box record">
         <p class="kicker">Rekor nunggu terlama</p>
-        <div class="rec-line">
-          <span class="rec-chip" style="--c: ${personColor(L.to)}">${esc(L.to)}</span>
-          <span class="rec-gap">${mascot('hourglass', 'xs')}<b>${durLong(L.gap)}</b></span>
-          <span class="rec-chip" style="--c: ${personColor(L.who)}">${esc(L.who)}</span>
+        <p class="rec-big">${durLong(L.gap)}</p>
+        <p class="rec-sub"><b>${esc(L.who)}</b> bikin <b>${esc(L.to)}</b> nunggu selama ini</p>
+        <div class="rec-chat">
+          <div class="rec-msg in"><b style="color: color-mix(in srgb, ${personColor(L.to)} 55%, white)">${esc(L.to)}</b><span>${esc(clip(L.ask))}</span><time>${fmtDate(L.at)} · ${pad(L.at.getHours())}.${pad(L.at.getMinutes())}</time></div>
+          <div class="rec-wait">${mascot('hourglass', 'xs')}<span>dianggurin ${durLong(L.gap)}</span></div>
+          <div class="rec-msg out"><b style="color: color-mix(in srgb, ${personColor(L.who)} 55%, white)">${esc(L.who)}</b><span>${esc(clip(L.reply))}</span><time>${fmtDate(L.replyAt)} · ${pad(L.replyAt.getHours())}.${pad(L.replyAt.getMinutes())}</time></div>
         </div>
-        <p class="rec-note"><b>${esc(L.to)}</b> chat tanggal ${fmtDate(L.at, { month: 'long' })}, <b>${esc(L.who)}</b> baru bales ${durLong(L.gap)} kemudian.</p>
       </div>`);
   }
 
@@ -660,9 +715,9 @@ function buildSlides(S, year) {
     <h2>${DAYS[S.topWd]}</h2>
     ${whoStrip(byPeople(p => p.wdc[S.topWd]), '', `Bubble chat di hari ${DAYS[S.topWd]}`)}
     <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
-      <div class="rank-row" style="grid-template-columns: 70px 1fr auto;">
+      <div class="rank-row wd-row" style="grid-template-columns: 70px 1fr auto;">
         <span class="name">${DAYS[d]}</span>
-        <span class="track"><span class="fill" style="background: ${DAY_COL[d]}" data-w="${(S.wd[d] / maxWd) * 100}"></span></span>
+        <span class="wd-track"><span class="wd-fill" data-w="${(S.wd[d] / maxWd) * 100}">${bar(parts(byPeople(p => p.wdc[d]), S.wd[d]), S.wd[d], [101, 22])}</span></span>
         <span class="val">${fmt(S.wd[d])}</span>
       </div>`).join('')}
     </div>
@@ -770,16 +825,6 @@ function buildSlides(S, year) {
       </div>` : ''}
       ${S.edited ? '' : '<p class="muted">Nggak ada bubble chat edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
   }
-
-  // Bar porsi per orang, dipakai di slide sapaan, emoji & kata
-  const paint = w => `background: ${personColor(w)}`;
-  const parts = (who, n) => { // 4 pemakai teratas + sisanya
-    const top = who.slice(0, 4), rest = n - top.reduce((a, [, c]) => a + c, 0);
-    return rest > 0 ? [...top, ['Lainnya', rest]] : top;
-  };
-  // Label di dalam potongan bar: "jumlah · persen" kalau muat, cuma persen kalau sempit, kosong kalau terlalu kecil
-  const segLabel = (c, n, [full, only]) => { const p = (c / n) * 100; return p >= full ? `${fmt(c)} · ${Math.round(p)}%` : p >= only ? `${Math.round(p)}%` : ''; };
-  const bar = (ps, n, fit = [20, 8]) => `<div class="share">${ps.map(([w, c]) => `<span style="flex: ${c}; ${paint(w)}; color: ${inkOn(personColor(w))}" title="${esc(w)} · ${fmt(c)} · ${pct(c, n)}%">${segLabel(c, n, fit)}</span>`).join('')}</div>`;
 
   // Sapaan & kata andalan
   if (S.greet.length) {
@@ -958,6 +1003,7 @@ function startStory() {
   if (!msgs.length) { showMsg('Nggak ada pesan di tahun itu.', true); return; }
   const S = computeStats(msgs);
   slides = buildSlides(S, y);
+  shot = null;
   $('#bars').innerHTML = slides.map(() => '<i><b></b></i>').join('');
   $('#home').hidden = true;
   $('#story').hidden = false;
@@ -984,6 +1030,7 @@ function go(i) {
   slide.scrollTop = 0;
   [...$('#bars').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'now' : ''; });
   $('.hint').hidden = i === slides.length - 1;
+  $('#shareIg span').textContent = 'Share ke IG Story';
   window.Scene3D?.slide(i, slides.length, !!slide.querySelector('[data-count]'));
 
   renderCalendar();
@@ -1016,6 +1063,65 @@ $('#frame').addEventListener('click', e => {
   e.clientX - r.left < r.width * 0.3 ? go(cur - 1) : go(cur + 1);
 });
 $('#close').addEventListener('click', closeStory);
+
+// ================== Share ke IG Story ==================
+// Slide aktif dirender jadi PNG 1080×1920 (rasio story) lalu dibuka lewat share sheet HP → pilih Instagram → Story.
+// Web nggak bisa posting langsung ke IG; browser yang nggak bisa share file dapat unduhan gambarnya.
+const H2C = 'https://cdn.jsdelivr.net/npm/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js';
+let shot = null; // render terakhir {i, file}: dipakai lagi kalau share butuh tap kedua
+
+const loadScript = src => new Promise((ok, fail) => {
+  const s = document.createElement('script');
+  s.src = src; s.onload = ok; s.onerror = fail;
+  document.head.append(s);
+});
+
+async function storyImage() {
+  if (!window.html2canvas) await loadScript(H2C); // baru diunduh saat pertama kali share
+  const r = $('#frame').getBoundingClientRect();
+  const h = r.height, w = Math.round(h * 9 / 16);
+  const c = await html2canvas($('#frame'), {
+    scale: 1920 / h, useCORS: true, backgroundColor: null, logging: false,
+    windowWidth: Math.max(innerWidth, r.left + w),
+    ignoreElements: el => el.matches?.('.close, .hint, .share-ig, .cta, .actions, .receipt ~ .muted'),
+    onclone: doc => {
+      // salinan frame dibikin 9:16 tanpa sudut bulat, animasi dimatikan (tampil di posisi akhir)
+      Object.assign(doc.getElementById('frame').style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: w + 'px', height: h + 'px', borderRadius: '0' });
+      doc.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important; } .slide { padding-bottom: 48px; }</style>');
+      doc.querySelectorAll('[data-count]').forEach(el => { el.textContent = fmt(+el.dataset.count); });
+    },
+  });
+  const out = document.createElement('canvas');
+  out.width = 1080; out.height = 1920;
+  out.getContext('2d').drawImage(c, 0, 0, 1080, 1920);
+  const blob = await new Promise(ok => out.toBlob(ok, 'image/png'));
+  return new File([blob], `whatsapp-wrapped-${cur + 1}.png`, { type: 'image/png' });
+}
+
+$('#shareIg').addEventListener('click', async e => {
+  const btn = e.currentTarget, label = btn.querySelector('span');
+  if (btn.disabled) return;
+  try {
+    if (shot?.i !== cur) {
+      btn.disabled = true; label.textContent = 'Lagi bikin gambar…';
+      shot = { i: cur, file: await storyImage() };
+    }
+    if (navigator.canShare?.({ files: [shot.file] })) {
+      await navigator.share({ files: [shot.file] });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(shot.file); a.download = shot.file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    label.textContent = 'Share ke IG Story';
+  } catch (err) {
+    // NotAllowedError: izin "tap" sudah kedaluwarsa selama render → gambar sudah siap, tinggal tap sekali lagi
+    label.textContent = err.name === 'NotAllowedError' ? 'Gambar siap · tap lagi buat share'
+      : err.name === 'AbortError' ? 'Share ke IG Story' : 'Gagal bikin gambar, coba lagi';
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 document.addEventListener('keydown', e => {
   if ($('#story').hidden) return;

@@ -19,61 +19,46 @@
       <span class="byline">by <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a></span>
     </header>
 
-    <h1 class="title">WhatsApp<br><mark>Wrapped.</mark></h1>
-    <p class="lede">Siapa yang paling cerewet, jam berapa grup paling rame, siapa yang suka ngilang. Rekap obrolan kalian setahun, dibaca langsung dari file ekspor chat.</p>
-
-    <section class="privacy-band" aria-label="Privasi">
-      <p class="pb-big"><span class="pb-tag">Penting · privasi</span>Tidak ada yang diupload.<br>Tidak ada yang disimpan.</p>
-      <ul>
-        <li>File chat dibaca dan diproses <b>langsung di browser ini</b>, secara lokal.</li>
-        <li>Isi chat <b>tidak diupload</b> dan <b>tidak disimpan di server</b> mana pun.</li>
-        <li>Nggak ada yang disimpan di perangkat juga. Tutup atau refresh tab, datanya langsung hilang.</li>
-      </ul>
-      <small>Yang diunduh dari internet cuma font, animasi, dan gambar emoji. Isi chat kamu nggak ikut dikirim.</small>
+    <section class="h-left">
+      <h1 class="title">WhatsApp<br><mark>Wrapped.</mark></h1>
+      <p class="lede">Siapa yang paling cerewet, jam berapa grup paling rame, siapa yang suka ngilang. Rekap obrolan kalian setahun, dibaca langsung dari file ekspor chat.</p>
+      <section class="privacy-band" aria-label="Privasi">
+        <span class="pb-tag">Penting · privasi</span>
+        <p class="pb-big">Tidak ada yang diupload. Tidak ada yang disimpan.</p>
+        <p class="pb-small">File chat diproses <b>langsung di browser ini</b>, <b>tidak dikirim atau disimpan di server</b> mana pun, dan langsung hilang begitu tab ditutup. Yang diunduh dari internet cuma font, library animasi &amp; gambar, dan emoji.</p>
+      </section>
     </section>
 
-    <ol class="steps">
-      <li class="step">
-        <span class="step-n">01</span>
-        <div class="step-body">
-          <h2>Ekspor chat</h2>
-          <p><b>Android:</b> buka chat → ⋮ → Lainnya → Ekspor chat → Tanpa media.</p>
-          <p><b>iPhone:</b> buka chat → ketuk nama kontak/grup → Ekspor Chat → Tanpa Media.</p>
-          <p class="fine">Hasilnya file <code>.txt</code> atau <code>.zip</code>. Dua-duanya bisa langsung dipakai.</p>
-        </div>
-      </li>
-      <li class="step">
-        <span class="step-n">02</span>
-        <div class="step-body">
-          <h2>Taruh filenya di sini</h2>
-          <label id="drop" class="drop" for="file">
-            <input type="file" id="file" accept=".txt,.zip" hidden>
-            <strong>Drop file .txt / .zip</strong>
-            <span>atau klik untuk pilih file</span>
-          </label>
-          <p id="msg" class="msg"></p>
-          <div id="setup" class="setup" hidden>
-            <label class="year">Tahun
-              <select id="year"></select>
-            </label>
-            <button id="start" class="btn">Lihat Wrapped →</button>
-          </div>
-          <button id="demo" class="link-btn">Belum punya file? Coba pakai chat contoh →</button>
-        </div>
-      </li>
-      <li class="step">
-        <span class="step-n">03</span>
-        <div class="step-body">
-          <h2>Atur jam mulai hari</h2>
-          <label class="setting">
-            <span>Hari dimulai jam</span>
-            <select id="dayStart"><option value="0">00.00</option><option value="1">01.00</option><option value="2">02.00</option><option value="3">03.00</option><option value="4">04.00</option><option value="5">05.00</option><option value="6">06.00</option><option value="7">07.00</option><option value="8">08.00</option><option value="9">09.00</option><option value="10">10.00</option><option value="11">11.00</option><option value="12">12.00</option></select>
-          </label>
-          <p>Chat sebelum jam ini dihitung sebagai hari sebelumnya. Cocok buat grup yang suka begadang.</p>
-          <p class="fine">Contoh: kalau diset 05.00, chat jam 02.00 Minggu dini hari masuk hitungan hari Sabtu. Dipakai untuk siapa yang buka &amp; tutup obrolan, kalender, streak, hari favorit, serta hari paling heboh &amp; paling sepi. Chart per jam tetap pakai jam asli.</p>
-        </div>
-      </li>
-    </ol>
+    <section class="h-right">
+      <label id="drop" class="drop" for="file">
+        <input type="file" id="file" accept=".txt,.zip" hidden>
+        <span class="drop-n">Mulai di sini</span>
+        <strong>Drop file ekspor chat</strong>
+        <span>.txt atau .zip · atau klik untuk pilih file</span>
+      </label>
+      <p id="msg" class="msg"></p>
+      <div id="setup" class="setup" hidden>
+        <label class="year">Tahun
+          <select id="year"></select>
+        </label>
+        <button id="start" class="btn">Lihat Wrapped →</button>
+      </div>
+      <button id="demo" class="link-btn">Belum punya file? Coba pakai chat contoh →</button>
+
+      <details class="howto">
+        <summary>Cara ekspor chat WhatsApp</summary>
+        <p><b>Android:</b> buka chat → ⋮ → Lainnya → Ekspor chat → Tanpa media.</p>
+        <p><b>iPhone:</b> buka chat → ketuk nama kontak/grup → Ekspor Chat → Tanpa Media.</p>
+        <p>Hasilnya file <code>.txt</code> atau <code>.zip</code>, dua-duanya bisa langsung dipakai.</p>
+      </details>
+
+      <div class="setting-row">
+        <label class="setting"><span>Hari dimulai jam</span>
+          <select id="dayStart"><option value="0">00.00</option><option value="1">01.00</option><option value="2">02.00</option><option value="3">03.00</option><option value="4">04.00</option><option value="5">05.00</option><option value="6">06.00</option><option value="7">07.00</option><option value="8">08.00</option><option value="9">09.00</option><option value="10">10.00</option><option value="11">11.00</option><option value="12">12.00</option></select>
+        </label>
+        <details class="fine"><summary>Apa maksudnya?</summary>Chat sebelum jam ini dihitung sebagai hari sebelumnya, cocok buat grup yang suka begadang. Contoh: diset 05.00 → chat jam 02.00 Minggu masuk hari Sabtu. Chart per jam tetap pakai jam asli.</details>
+      </div>
+    </section>
 
     <footer class="copyright">
       <span>© 2026 WhatsApp Wrapped</span>
@@ -88,6 +73,7 @@
       <button id="close" class="close" aria-label="Tutup">✕</button>
       <div id="slide" class="slide"></div>
       <div class="hint">Tap kanan untuk lanjut · kiri untuk balik</div>
+      <button id="shareIg" class="share-ig" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg><span>Share ke IG Story</span></button>
     </div>
   </section>
 

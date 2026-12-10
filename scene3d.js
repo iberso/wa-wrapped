@@ -34,7 +34,7 @@
     canvas = document.createElement('canvas');
     canvas.className = 'gl';
     parent.insertBefore(canvas, parent.firstChild);
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true }); // biar bisa ikut ke gambar share
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     scene = new THREE.Scene();
     cam = new THREE.PerspectiveCamera(50, 1, .1, 60);
