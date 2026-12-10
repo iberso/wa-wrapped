@@ -393,14 +393,18 @@ function buildSlides(S, year) {
   const maxN = top[0].n;
   const maxH = Math.max(...S.hours) || 1;
   // ---- Warna chart ----
+  // Semua warna chart dari OKLCH: kecerahan & kepekatan sama, cuma hue yang beda, jadi nggak ada yang "teriak" sendiri.
   // Orang: satu warna tetap per orang (6 teratas), sama di semua slide. Sisanya abu-abu.
-  const PAL = ['#6d28d9', '#0f766e', '#2563eb', '#facc15', '#16a34a', '#0891b2'];
+  // 6 hue berjarak 60° di roda warna, diurutkan berpasangan komplementer (biru↔kuning, ungu↔hijau, merah↔toska)
+  // supaya warna yang bersebelahan di bar selalu kontras.
+  const PAL = ['#5c87ec', '#d9a100', '#bb66c1', '#40a449', '#dc5e59', '#00a5ba'];
   const colorOf = new Map(S.people.slice(0, PAL.length).map((p, i) => [p.name, PAL[i]]));
   const personColor = name => colorOf.get(name) || 'color-mix(in srgb, currentColor 28%, transparent)';
-  // Jam: warna per waktu (malam, pagi, siang, sore, malam)
-  const hourColor = hr => hr < 5 ? '#a78bfa' : hr < 11 ? '#facc15' : hr < 15 ? '#fb923c' : hr < 19 ? '#f472b6' : '#60a5fa';
-  // Bulan: warna tetap per bulan
-  const monthColor = mo => `hsl(${mo * 30}, 70%, 36%)`;
+  // Jam: siang pakai warna hangat (kuning → oranye → koral), malam warna dingin (biru, ungu)
+  const hourColor = hr => hr < 5 ? '#9e8cf4' : hr < 11 ? '#c39900' : hr < 15 ? '#e48233' : hr < 19 ? '#ed756e' : '#59a0f9';
+  // Bulan: 12 hue berjarak 30° mengelilingi roda warna (Jan merah → Des magenta)
+  const MONTH_COL = ['#c55865', '#c26030', '#b07100', '#8d8300', '#599234', '#00996b', '#00989a', '#008fbe', '#4081d2', '#7971d0', '#9f63b9', '#b95a93'];
+  const monthColor = mo => MONTH_COL[mo];
 
   // Gelembung chat ala WhatsApp, dipakai di hari paling sepi, hari paling heboh, dan obrolan terpanjang
   const clip = t => t.length < 80 && RE_MEDIA.test(t) ? '📎 Media' : RE_DEL.test(t) ? '🚫 Bubble chat dihapus'
@@ -419,7 +423,10 @@ function buildSlides(S, year) {
 
   // Avatar bulat berisi inisial, warnanya warna orang itu
   const initials = name => esc(name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
-  const inkOn = c => (c === '#facc15' ? '#2b2100' : '#ffffff');
+  const inkOn = c => { // teks gelap di warna terang, putih di warna gelap
+    const m = /^#(..)(..)(..)$/.exec(c);
+    return m && .299 * parseInt(m[1], 16) + .587 * parseInt(m[2], 16) + .114 * parseInt(m[3], 16) > 150 ? '#1a1a1a' : '#ffffff';
+  };
   const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="background: ${personColor(p.name)}; color: ${inkOn(personColor(p.name))}">${initials(p.name)}</span>`;
   // Rincian per orang: avatar + nama + angka, urut terbesar (6 teratas, sisanya "+N lainnya")
   const byPeople = f => S.people.map(p => [p.name, f(p)]).sort((a, b) => b[1] - a[1]);
@@ -714,8 +721,8 @@ function buildSlides(S, year) {
     <p class="kicker">Hari favorit</p>
     <h2>${DAYS[S.topWd]}</h2>
     ${whoStrip(byPeople(p => p.wdc[S.topWd]), '', `Bubble chat di hari ${DAYS[S.topWd]}`)}
-    <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
-      <div class="rank-row wd-row" style="grid-template-columns: 70px 1fr auto;">
+    <div class="rank wd-rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
+      <div class="rank-row wd-row">
         <span class="name">${DAYS[d]}</span>
         <span class="wd-track"><span class="wd-fill" data-w="${(S.wd[d] / maxWd) * 100}">${bar(parts(byPeople(p => p.wdc[d]), S.wd[d]), S.wd[d], [101, 22])}</span></span>
         <span class="val">${fmt(S.wd[d])}</span>
@@ -804,25 +811,37 @@ function buildSlides(S, year) {
       <p class="muted">Dihitung kalau balasan berikutnya (maks 10 menit) diawali iya, yap, boleh, gas, atau sejenisnya.</p>` : ''}`);
   }
 
-  // Edit & hapus pesan
+  // Edit & hapus pesan: demo bubble beranimasi + kartu juara + tabel per orang
   if (S.edited || S.deleted) {
     const worst = key => S.people.filter(p => p[key] > 0).reduce((a, b) => (b[key] > a[key] ? b : a), { [key]: 0 });
     const ed = worst('edit'), de = worst('del');
+    const card = (p, key, icon, label) => `<div class="ed-card">
+        <small>${icon} ${label}</small>
+        <div class="ed-who">${avatar(p, 'sm')}<b>${esc(p.name)}</b></div>
+        <span class="ed-n" data-count="${p[key]}">0</span>
+        <small>${pct(p[key], p.n)}% dari chatnya</small>
+      </div>`;
+    const rows = S.people.filter(p => p.edit || p.del).sort((a, b) => b.edit + b.del - a.edit - a.del).slice(0, 6);
+    const maxE = Math.max(1, ...rows.map(p => p.edit)), maxD = Math.max(1, ...rows.map(p => p.del));
     add('t-coral', `
       <p class="kicker">Edit &amp; hapus bubble chat</p>
-      <p class="big">Ada yang disesali, ada yang cuma typo 👀</p>
-      ${S.edited ? `<div class="box">
-        <p class="kicker">✏️ Si paling sering edit bubble chat</p>
-        <p class="big">${esc(ed.name)}</p>
-        <p><b>${fmt(ed.edit)}</b> bubble chat diedit (${pct(ed.edit, ed.n)}% dari bubble chatnya). Total ${fmt(S.edited)} bubble chat diedit.</p>
-        ${whoStrip(byPeople(p => p.edit))}
-      </div>` : ''}
-      ${S.deleted ? `<div class="box">
-        <p class="kicker">🗑️ Si paling sering hapus bubble chat</p>
-        <p class="big">${esc(de.name)}</p>
-        <p><b>${fmt(de.del)}</b> bubble chat dihapus (${pct(de.del, de.n)}% dari bubble chatnya). Total ${fmt(S.deleted)} bubble chat dihapus.</p>
-        ${whoStrip(byPeople(p => p.del))}
-      </div>` : ''}
+      <h2 class="ed-title">Ada yang disesali, ada yang cuma typo 👀</h2>
+      <div class="ed-demo" aria-hidden="true">
+        <div class="ed-msg ed-fix">nanti aku kabarin <span class="ed-swap"><s>bsk</s><b>besok</b></span><i class="ed-tag">Diedit</i></div>
+        <div class="ed-msg ed-del"><span class="ed-orig">eh salah kirim grup 😳</span><span class="ed-gone">🚫 Bubble chat ini telah dihapus</span></div>
+      </div>
+      <div class="ed-duo">
+        ${S.edited ? card(ed, 'edit', '✏️', 'Tukang edit') : ''}
+        ${S.deleted ? card(de, 'del', '🗑️', 'Tukang hapus') : ''}
+      </div>
+      <div class="ed-table">
+        <div class="ed-row ed-headrow"><span></span><span>✏️ ${fmt(S.edited)} diedit</span><span>🗑️ ${fmt(S.deleted)} dihapus</span></div>
+        ${rows.map(p => `<div class="ed-row">
+          <span class="ed-name">${avatar(p, 'xs')}${esc(p.name)}</span>
+          <span class="ed-bar"><i class="ed-e" data-w="${p.edit / maxE * 100}"></i><b>${fmt(p.edit)}</b></span>
+          <span class="ed-bar"><i class="ed-d" data-w="${p.del / maxD * 100}"></i><b>${fmt(p.del)}</b></span>
+        </div>`).join('')}
+      </div>
       ${S.edited ? '' : '<p class="muted">Nggak ada bubble chat edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
   }
 
@@ -1078,6 +1097,14 @@ const loadScript = src => new Promise((ok, fail) => {
 
 async function storyImage() {
   if (!window.html2canvas) await loadScript(H2C); // baru diunduh saat pertama kali share
+  // SVG Twemoji nggak punya ukuran bawaan, jadi html2canvas nggak bisa menggambarnya: kasih ukuran dulu, jadikan data URL
+  const emo = new Map();
+  await Promise.all([...new Set([...$('#slide').querySelectorAll('img.emoji')].map(im => im.src))].map(async src => {
+    try {
+      const svg = (await (await fetch(src)).text()).replace('<svg', '<svg width="256" height="256"');
+      emo.set(src, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+    } catch { /* biarkan emoji ini kosong di gambar */ }
+  }));
   const r = $('#frame').getBoundingClientRect();
   const h = r.height, w = Math.round(h * 9 / 16);
   const c = await html2canvas($('#frame'), {
@@ -1089,6 +1116,7 @@ async function storyImage() {
       Object.assign(doc.getElementById('frame').style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: w + 'px', height: h + 'px', borderRadius: '0' });
       doc.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important; } .slide { padding-bottom: 48px; }</style>');
       doc.querySelectorAll('[data-count]').forEach(el => { el.textContent = fmt(+el.dataset.count); });
+      doc.querySelectorAll('img.emoji').forEach(im => { if (emo.has(im.src)) im.src = emo.get(im.src); });
     },
   });
   const out = document.createElement('canvas');

@@ -484,6 +484,7 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 .krik.k1 { left: 52%; }
 .krik.k2 { left: 72%; animation-delay: .35s; }
 
+
 @keyframes cr-hop {
   0%, 55%, 100% { transform: translate(0, 0) rotate(0); }
   10% { transform: translate(0, 3px) rotate(2deg); }                /* ancang-ancang */
@@ -830,6 +831,11 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 .streak-range { font-size: 14px; opacity: .8; margin-top: 2px; }
 
 /* ---------- Hari favorit: bar tiap hari dibagi per orang ---------- */
+.wd-rank { gap: 6px; }
+.wd-row { grid-template-columns: 1fr auto; grid-template-areas: "n v" "t t"; row-gap: 2px; font-size: 13px; }
+.wd-row .name { grid-area: n; }
+.wd-row .val { grid-area: v; }
+.wd-row .wd-track { grid-area: t; }
 .wd-track { display: block; height: 18px; border-radius: 7px; background: color-mix(in srgb, currentColor 10%, transparent); overflow: hidden; }
 .wd-fill { display: block; height: 100%; width: 0; transition: width 1s cubic-bezier(.2, .8, .2, 1); }
 .wd-fill .share { height: 100%; margin: 0; border-radius: 7px; }
@@ -850,3 +856,70 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 .share-ig:active { transform: translateX(-50%) scale(.96); }
 .share-ig:disabled { opacity: .75; cursor: progress; }
 .share-ig svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* ---------- Edit & hapus: demo bubble beranimasi, kartu juara, tabel per orang ---------- */
+.ed-demo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+.ed-msg {
+  position: relative; max-width: 86%; padding: 8px 12px 8px; border-radius: 12px 12px 4px 12px;
+  background: #d9fdd3; color: #10241b; font-size: 14px; line-height: 1.35;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .12);
+}
+/* typo dicoret lalu diganti, label "Diedit" muncul */
+.ed-swap { display: inline-grid; vertical-align: bottom; }
+.ed-swap > * { grid-area: 1 / 1; }
+/* tanpa animasi (mis. gambar share) yang tampil keadaan akhirnya: sudah diedit / sudah dihapus */
+.ed-swap s, .ed-orig { opacity: 0; }
+.ed-swap s { color: #c4161c; text-decoration-thickness: 2px; animation: ed-typo 5s infinite; }
+.ed-swap b { font-weight: 600; color: #0b6b3a; animation: ed-fixed 5s infinite; }
+.ed-tag { margin-left: 8px; font-size: 11px; font-style: italic; color: #4a5a52; animation: ed-fixed 5s infinite; }
+@keyframes ed-typo {
+  0%, 20% { opacity: 1; text-decoration-color: transparent; }
+  30%, 40% { opacity: 1; text-decoration-color: #c4161c; transform: none; }
+  48%, 100% { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes ed-fixed {
+  0%, 44% { opacity: 0; transform: translateY(6px); }
+  52%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+/* bubble gemetar lalu berubah jadi "dihapus" */
+.ed-del { display: grid; animation: ed-shake 5s infinite; }
+.ed-del > span { grid-area: 1 / 1; }
+.ed-orig { animation: ed-out 5s infinite; }
+.ed-gone { font-style: italic; color: #4a5a52; white-space: nowrap; animation: ed-in 5s infinite; }
+@keyframes ed-shake {
+  0%, 34%, 50%, 100% { transform: none; }
+  37%, 43% { transform: translateX(-4px) rotate(-1.5deg); }
+  40%, 46% { transform: translateX(4px) rotate(1.5deg); }
+}
+@keyframes ed-out {
+  0%, 46% { opacity: 1; filter: none; }
+  56%, 100% { opacity: 0; filter: blur(4px); }
+}
+@keyframes ed-in {
+  0%, 52% { opacity: 0; }
+  62%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.ed-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 10px; flex-shrink: 0; }
+.ed-card {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px;
+  border-radius: 16px; background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ed-card small { font-size: 11px; opacity: .8; }
+.ed-card > small:first-child { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: 1; }
+.ed-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ed-who b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide h2.ed-title { font-size: clamp(24px, 7.5vw, 32px); }
+.ed-n { font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+
+.ed-table { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.ed-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 1fr 1fr; gap: 8px; align-items: center; font-size: 12.5px; }
+.ed-headrow { font-size: 11px; font-weight: 700; opacity: .8; }
+.ed-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ed-bar { position: relative; height: 20px; border-radius: 6px; background: color-mix(in srgb, currentColor 10%, transparent); overflow: hidden; }
+.ed-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; transition: width 1s cubic-bezier(.2, .8, .2, 1); }
+.ed-bar .ed-e { background: #fff; }
+.ed-bar .ed-d { background: #ffd166; }
+.ed-bar b { position: relative; display: block; padding-left: 7px; line-height: 20px; font-size: 11.5px; mix-blend-mode: normal; }
