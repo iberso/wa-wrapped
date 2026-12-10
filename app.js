@@ -219,18 +219,18 @@ function computeStats(msgs) {
 
   for (const m of msgs) {
     let p = P.get(m.who);
-    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0, dayset: new Set(), maxGap: 0 });
+    if (!p) P.set(m.who, p = { name: m.who, n: 0, w: 0, start: 0, night: 0, laugh: 0, media: 0, rt: [], q: 0, yes: 0, links: 0, g: {}, edit: 0, del: 0, first: 0, last: 0, dayset: new Set(), maxGap: 0, hr: Array(24).fill(0), wdc: Array(7).fill(0), mon: new Map() });
     p.n++;
 
     const h = m.d.getHours();
-    hours[h]++;
-    wd[shiftDay(m.d).getDay()]++;
+    hours[h]++; p.hr[h]++;
+    wd[shiftDay(m.d).getDay()]++; p.wdc[shiftDay(m.d).getDay()]++;
     const dk = dayOf(m.d), monthKey = m.d.getFullYear() * 12 + m.d.getMonth();
     if (!days.has(dk)) firstOf.set(dk, m.who);
     if (!openOf.has(dk)) openOf.set(dk, m.who); // pembuka hari = chat pertama sejak hari dimulai (DAY_START)
     lastOf.set(dk, m.who); // pesan terakhir di hari yang sama (patokan: pergantian hari)
     inc(days, dk);
-    inc(months, monthKey);
+    inc(months, monthKey); inc(p.mon, monthKey);
     // jejak per orang: terakhir muncul, hari aktif, dan jeda terpanjang tanpa bersuara
     p.seen = m.d; p.dayset.add(dk);
     if (p.prevDay !== undefined && dk - p.prevDay - 1 > p.maxGap) { p.maxGap = dk - p.prevDay - 1; p.gapFrom = p.prevDay + 1; }
@@ -321,6 +321,7 @@ function computeStats(msgs) {
     // 5 pesan terakhir sebelum periode hening
     silenceMsgs: silence ? (k => msgs.slice(Math.max(0, k - 5), k))(msgs.findIndex(m => dayOf(m.d) >= silence.backDay)) : [],
     busiestMsgs: msgs.filter(m => dayOf(m.d) === busiest.d).slice(0, 10),
+    busiestWho: sorted(msgs.filter(m => dayOf(m.d) === busiest.d).reduce((mp, m) => (inc(mp, m.who), mp), new Map())),
     sessionMsgs: bestSes ? msgs.filter(m => m.d >= bestSes.start && m.d <= bestSes.end).slice(0, 10) : [],
     topHour: hours.indexOf(Math.max(...hours)),
     topWd: wd.indexOf(Math.max(...wd)),
@@ -385,13 +386,29 @@ function buildSlides(S, year) {
   // Gelembung chat ala WhatsApp, dipakai di hari paling sepi, hari paling heboh, dan obrolan terpanjang
   const clip = t => t.length < 80 && RE_MEDIA.test(t) ? '📎 Media' : RE_DEL.test(t) ? '🚫 Pesan dihapus'
     : (t.length > 90 ? t.slice(0, 88) + '…' : t) || '…';
-  const chatBubbles = (list, withDate = false) => `<div class="chat">${list.map(m => `
+  // Dibungkus header "Doksli" (dokumentasi asli) ala layar chat, biar jelas ini cuplikan riwayat chat beneran
+  const chatBubbles = (list, withDate = false) => `<div class="doksli">
+      <div class="doksli-head"><span class="doksli-ava">D</span><div><b>Doksli</b><small>dokumentasi asli · ${fmt(list.length)} pesan</small></div></div>
+      <div class="chat">${list.map(m => `
         <div class="bubble">
           <b style="color: color-mix(in srgb, ${personColor(m.who)} 55%, white)">${esc(m.who)}</b>
           <span>${esc(clip(m.txt))}</span>
           <time>${withDate ? fmtDate(m.d, { year: undefined }) + ' · ' : ''}${pad(m.d.getHours())}.${pad(m.d.getMinutes())}</time>
         </div>`).join('')}
-      </div>`;
+      </div>
+    </div>`;
+
+  // Avatar bulat berisi inisial, warnanya warna orang itu
+  const initials = name => esc(name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
+  const inkOn = c => (c === '#facc15' ? '#2b2100' : '#ffffff');
+  const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="background: ${personColor(p.name)}; color: ${inkOn(personColor(p.name))}">${initials(p.name)}</span>`;
+  // Rincian per orang: avatar + nama + angka, urut terbesar (6 teratas, sisanya "+N lainnya")
+  const byPeople = f => S.people.map(p => [p.name, f(p)]).sort((a, b) => b[1] - a[1]);
+  const whoStrip = (list, unit = '', label = '') => {
+    const nz = list.filter(([, c]) => c > 0), top = nz.slice(0, 6), more = nz.length - top.length;
+    if (!top.length) return '';
+    return `<div class="who-strip">${label ? `<small class="ws-label">${label}</small>` : ''}${top.map(([w, c]) => `<span class="ws-chip">${avatar({ name: w }, 'xs')}<span class="ws-name">${esc(w)}</span><b>${fmt(c)}${unit}</b></span>`).join('')}${more > 0 ? `<span class="ws-more">+${fmt(more)} lainnya</span>` : ''}</div>`;
+  };
 
   // 1. Intro
   add('t-dark', `
@@ -401,12 +418,21 @@ function buildSlides(S, year) {
     <p class="muted">${fmt(S.people.length)} orang · ${fmtDate(S.first)} – ${fmtDate(S.last)}</p>
     <p class="cta">Tap untuk mulai →</p>`);
 
-  // 2. Total pesan
+  // 2. Total pesan + tumpukan buku: 1 buku = 1.000 pesan (maks 14 buku digambar, sisanya "+N")
+  const pages = Math.max(1, S.words / 250), books = Math.max(1, Math.ceil(S.total / 1000)), shown = Math.min(books, 14);
+  const BOOK_COL = ['#7c2d12', '#1e3a8a', '#b45309', '#14532d', '#6b21a8', '#9f1239', '#0f766e'];
+  const bookStack = Array.from({ length: shown }, (_, i) => `<span class="book" style="--i: ${i}; --c: ${BOOK_COL[i % BOOK_COL.length]}; --w: ${78 + ((i * 37) % 20)}%; --x: ${((i * 53) % 13) - 6}px; --r: ${((i * 29) % 7) - 3}deg"></span>`).join('');
   add('t-green', `
-    <p class="kicker">Total pesan ${esc(yearTxt)}</p>
-    <div class="num" data-count="${S.total}">0</div>
-    <p class="big">pesan terkirim</p>
-    <p>Itu sekitar <b>${fmt(S.words)}</b> kata, kira-kira setebal <b>${fmt(Math.max(1, S.words / 250))}</b> halaman buku.</p>
+    <div class="total-bubble">
+      <span class="tb-label">Total pesan ${esc(yearTxt)}</span>
+      <div class="num" data-count="${S.total}">0</div>
+      <span class="tb-foot">pesan terkirim <i class="tb-ticks" aria-label="terbaca">✓✓</i></span>
+    </div>
+    ${whoStrip(byPeople(p => p.n), '', 'Dikirim oleh')}
+    <div class="book-row">
+      <div class="books" aria-hidden="true">${books > shown ? `<span class="books-more">+${fmt(books - shown)}</span>` : ''}${bookStack}</div>
+      <p>Itu sekitar <b>${fmt(S.words)}</b> kata, kira-kira setebal <b>${fmt(pages)}</b> halaman. Kalau 1 buku isinya 1.000 pesan, chat kalian udah jadi <b>${fmt(books)} buku</b>.</p>
+    </div>
     <p class="muted">Rata-rata ${fmt(S.total / S.activeDays)} pesan per hari aktif · ${fmt(S.media)} media · ${fmt(S.deleted)} pesan dihapus 👀</p>`);
 
   // 3. Konsistensi
@@ -415,6 +441,7 @@ function buildSlides(S, year) {
     <p class="big">Kalian ngobrol di</p>
     <div class="num" data-count="${S.activeDays}">0</div>
     <p class="big">dari ${fmt(S.spanDays)} hari</p>
+    ${whoStrip(byPeople(p => p.dayset.size), ' hari', 'Hari aktif per orang')}
     <div class="box"><p class="kicker">Streak terpanjang</p><div class="streak"><span class="flame" aria-hidden="true"><i class="ember"></i><i class="ember"></i><i class="ember"></i>🔥</span><p class="big">${fmt(S.streak)} hari berturut-turut</p></div></div>`);
 
   // Kalender: buka di bulan yang ada hari paling hebohnya
@@ -457,7 +484,7 @@ function buildSlides(S, year) {
   const mFirst = Math.min(...mKeys), mLast = Math.max(...mKeys);
   if (mLast > mFirst) {
     const ms = [];
-    for (let k = mFirst; k <= mLast; k++) ms.push({ n: S.months.get(k) || 0, name: MON[k % 12], y: Math.floor(k / 12) });
+    for (let k = mFirst; k <= mLast; k++) ms.push({ k, n: S.months.get(k) || 0, name: MON[k % 12], y: Math.floor(k / 12) });
     const mTop = ms.reduce((a, b) => (b.n > a.n ? b : a)), mLow = ms.reduce((a, b) => (b.n < a.n ? b : a));
     const few = ms.length <= 12;
     // Penanda tahun di bawah chart: di awal data & tiap Januari, dijarangkan kalau rentangnya puluhan tahun
@@ -475,6 +502,7 @@ function buildSlides(S, year) {
       <p class="kicker">Bulan paling rame</p>
       <h2>${mTop.name} ${mTop.y}</h2>
       <p class="big">${fmt(mTop.n)} pesan</p>
+      ${whoStrip(byPeople(p => p.mon.get(mTop.k) || 0), '', `Pesan di ${mTop.name} ${mTop.y}`)}
       <div class="hours${ms.length > 120 ? ' dense xdense' : ms.length > 24 ? ' dense' : ''}">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" style="background: ${monthColor(MON.indexOf(x.name))}; opacity: ${x === mTop ? 1 : .7}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} pesan"></span>`).join('')}</div>
       ${few
         ? `<div class="hours-lbl few">${ms.map(x => `<span>${x.name.slice(0, 3)}</span>`).join('')}</div>`
@@ -487,9 +515,6 @@ function buildSlides(S, year) {
   }
 
   // 4. Paling cerewet: dua orang ngobrol + peringkat bubble chat
-  const initials = name => esc(name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
-  const inkOn = c => (c === '#facc15' ? '#2b2100' : '#ffffff');
-  const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="background: ${personColor(p.name)}; color: ${inkOn(personColor(p.name))}">${initials(p.name)}</span>`;
   const t0 = top[0], t1 = top[1] || top[0];
   add('t-coral', `
     <p class="kicker">Si paling cerewet</p>
@@ -516,12 +541,18 @@ function buildSlides(S, year) {
   if (S.people.length >= 2) {
     const quiet = [...S.people].sort((a, b) => a.n - b.n);
     const q = quiet[0], avgN = S.total / S.people.length;
+    // Bubble chat masuk yang tembus pandang (angka pesan si hantu), hantunya muncul pelan-pelan dari balik bubble
     add('t-teal', `
       <p class="kicker">Hantu grup</p>
-      <div class="mascot-row">
-        <div><h2>${esc(q.name)}</h2><p class="big">Paling jarang bersuara</p></div>
-        ${mascot('ghost', 'lg')}
+      <div class="ghost-hero">
+        <div class="ghost-bubble">
+          <span class="tb-label">Pesan dari ${esc(q.name)}</span>
+          <div class="num" data-count="${q.n}">0</div>
+          <span class="gb-foot">terakhir dilihat ${fmtDate(q.seen)}</span>
+        </div>
+        ${mascot('ghost', 'ghost-peek')}
       </div>
+      <div><h2>${esc(q.name)}</h2><p class="big">Paling jarang bersuara</p></div>
       <div class="box">
         <p>Cuma kirim <b>${fmt(q.n)}</b> pesan (${(q.n / S.total * 100).toFixed(1).replace('.', ',')}% dari semua chat). Rata-rata per orang <b>${fmt(avgN)}</b> pesan.</p>
         <p>Muncul di <b>${fmt(q.dayset.size)}</b> dari ${fmt(S.activeDays)} hari aktif.</p>
@@ -598,6 +629,7 @@ function buildSlides(S, year) {
     </div>
     <p class="big">${persona[0]}</p>
     <p class="muted">${persona[1]}</p>
+    ${whoStrip(byPeople(p => p.hr[h]), '', `Pesan jam ${pad(h)}.00`)}
     <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" style="background: ${hourColor(i)}; opacity: ${i === h ? 1 : .6}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} pesan"></span>`).join('')}</div>
     <div class="hours-lbl"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`);
 
@@ -621,6 +653,7 @@ function buildSlides(S, year) {
   add('t-yellow', `
     <p class="kicker">Hari favorit</p>
     <h2>${DAYS[S.topWd]}</h2>
+    ${whoStrip(byPeople(p => p.wdc[S.topWd]), '', `Pesan di hari ${DAYS[S.topWd]}`)}
     <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
       <div class="rank-row" style="grid-template-columns: 70px 1fr auto;">
         <span class="name">${DAYS[d]}</span>
@@ -639,6 +672,7 @@ function buildSlides(S, year) {
     add('t-dark', `
       <p class="kicker">Ada apa di hari paling heboh?</p>
       <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
+      ${whoStrip(S.busiestWho, '', 'Yang ngobrol hari itu')}
       <p class="muted">${S.busiestMsgs.length} pesan pertama hari itu, dari total ${fmt(S.busiest.n)} pesan</p>
       ${chatBubbles(S.busiestMsgs)}`);
   }
@@ -656,8 +690,8 @@ function buildSlides(S, year) {
         <p class="big">${fmtDate(ss.start, { weekday: 'long', month: 'long' })}</p>
         <p>Jam <b>${clock(ss.start)}</b> sampai <b>${clock(ss.end)}</b></p>
         <p><b>${fmt(ss.n)}</b> pesan tanpa jeda lebih dari 30 menit</p>
-        <p class="muted">Paling aktif: ${esc(sw[0][0])} (${fmt(sw[0][1])} pesan)</p>
-      </div>`);
+      </div>
+      ${whoStrip(sw, '', 'Yang ikut ngobrol')}`);
     if (S.sessionMsgs.length) {
       add('t-dark', `
         <p class="kicker">Gimana obrolan terpanjang dimulai?</p>
@@ -676,7 +710,7 @@ function buildSlides(S, year) {
         <p class="kicker">${kicker}</p>
         <p class="big">${esc(w.name)}</p>
         <p><b>${fmt(w[key])}</b> dari ${fmt(days)} hari (${pct(w[key], days)}%)</p>
-        ${r[1] ? `<p class="muted">Disusul ${esc(r[1].name)} (${fmt(r[1][key])} hari)</p>` : ''}
+        ${whoStrip(r.map(p => [p.name, p[key]]), ' hari')}
       </div>`;
     };
     add('t-purple', `
@@ -696,6 +730,7 @@ function buildSlides(S, year) {
     add('t-pink', `
       <p class="kicker">Tanya jawab</p>
       <p class="big">${fmt(S.questions)} pesan berisi tanda tanya ❓</p>
+      ${whoStrip(byPeople(p => p.q), '', 'Yang nanya')}
       ${qa ? `<div class="box">
         <p class="kicker">Si paling banyak tanya</p>
         <p class="big">${esc(qa.name)}</p>
@@ -720,11 +755,13 @@ function buildSlides(S, year) {
         <p class="kicker">✏️ Si paling sering edit pesan</p>
         <p class="big">${esc(ed.name)}</p>
         <p><b>${fmt(ed.edit)}</b> pesan diedit (${pct(ed.edit, ed.n)}% dari pesannya). Total ${fmt(S.edited)} pesan diedit.</p>
+        ${whoStrip(byPeople(p => p.edit))}
       </div>` : ''}
       ${S.deleted ? `<div class="box">
         <p class="kicker">🗑️ Si paling sering hapus pesan</p>
         <p class="big">${esc(de.name)}</p>
         <p><b>${fmt(de.del)}</b> pesan dihapus (${pct(de.del, de.n)}% dari pesannya). Total ${fmt(S.deleted)} pesan dihapus.</p>
+        ${whoStrip(byPeople(p => p.del))}
       </div>` : ''}
       ${S.edited ? '' : '<p class="muted">Nggak ada pesan edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
   }
@@ -767,11 +804,13 @@ function buildSlides(S, year) {
         <p class="kicker">🔗 Si paling rajin share link</p>
         <p class="big">${esc(linker.name)}</p>
         <p><b>${fmt(linker.links)}</b> link, dari total ${fmt(S.linkTotal)} link</p>
+        ${whoStrip(byPeople(p => p.links))}
       </div>` : ''}
       ${S.media ? `<div class="box">
         <p class="kicker">📸 Si paling rajin kirim media</p>
         <p class="big">${esc(medier.name)}</p>
         <p><b>${fmt(medier.media)}</b> media, dari total ${fmt(S.media)}</p>
+        ${whoStrip(byPeople(p => p.media))}
       </div>
       <div class="chips">${Object.entries(S.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="chip"><span class="e">${KIND[k][0]}</span>${KIND[k][1]} ${fmt(n)}</span>`).join('')}</div>
       ${topM ? `<p class="muted">Paling banyak media di bulan ${MON[topM[0] % 12]} ${Math.floor(topM[0] / 12)}: ${fmt(topM[1])} media.</p>` : ''}` : ''}`);
@@ -953,7 +992,7 @@ function go(i) {
 function countUp(el) {
   const end = +el.dataset.count, t0 = performance.now(), duration = 1200;
   const tick = now => {
-    const p = Math.min(1, (now - t0) / duration);
+    const p = Math.max(0, Math.min(1, (now - t0) / duration)); // timestamp frame pertama bisa sedikit sebelum t0
     el.textContent = fmt(end * (1 - Math.pow(1 - p, 3)));
     if (p < 1) requestAnimationFrame(tick);
   };
