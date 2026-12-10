@@ -127,6 +127,22 @@ select {
 .slide > *:nth-child(6) { animation-delay: .4s; }
 .slide > *:nth-child(n+7) { animation-delay: .48s; }
 @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+/* Animasi masuk beda-beda per slide (data-enter dipasang di go()) */
+.slide[data-enter="left"]  > * { animation-name: in-left; }
+.slide[data-enter="right"] > * { animation-name: in-right; }
+.slide[data-enter="zoom"]  > * { animation-name: in-zoom; animation-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+.slide[data-enter="blur"]  > * { animation-name: in-blur; animation-duration: .8s; }
+.slide[data-enter="drop"]  > * { animation-name: in-drop; animation-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+.slide[data-enter="flip"]  > * { animation-name: in-flip; animation-duration: .7s; transform-origin: 50% 0; }
+.slide[data-enter="tilt"]  > * { animation-name: in-tilt; transform-origin: 0 100%; }
+@keyframes in-left  { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@keyframes in-right { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes in-zoom  { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+@keyframes in-blur  { from { opacity: 0; filter: blur(10px); transform: scale(1.05); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes in-drop  { from { opacity: 0; transform: translateY(-28px); } to { opacity: 1; transform: none; } }
+@keyframes in-flip  { from { opacity: 0; transform: perspective(600px) rotateX(-75deg); } to { opacity: 1; transform: none; } }
+@keyframes in-tilt  { from { opacity: 0; transform: translateY(20px) rotate(-5deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .slide > * { animation: none !important; } }
 
 /* Themes */
 .t-dark   { background: #111B21; color: #e9edef; --acc: #25D366; }
@@ -237,6 +253,8 @@ select {
 .g-ico { font-size: 24px; text-align: center; }
 .greet-row b { display: block; font-size: 16px; }
 .greet-row small { display: block; font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
+.greet-row .g-share { grid-column: 1 / -1; }
+.greet-row .g-share .share { height: 18px; margin: 0; }
 .g-n { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
 
 /* 3D background */
@@ -612,3 +630,34 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 @keyframes bs-road  { to { stroke-dashoffset: 24; } }
 @keyframes bs-speed { 0% { opacity: 0; transform: translateX(8px); } 40% { opacity: .7; } 100% { opacity: 0; transform: translateX(-10px); } }
 @keyframes bs-light { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 5px #fff6c2); } }
+
+/* ---------- Urusan bales chat ---------- */
+.avatar.xs { width: 22px; height: 22px; font-size: 9px; box-shadow: none; }
+.mascot.xs { width: 26px; }
+.duel { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.duel-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px 12px; border-radius: 18px; background: color-mix(in srgb, currentColor 10%, transparent); min-width: 0; }
+.duel-card.fast { background: linear-gradient(160deg, rgba(250, 204, 21, .28), color-mix(in srgb, currentColor 8%, transparent)); }
+.duel-card.slow { background: linear-gradient(160deg, rgba(34, 197, 94, .25), color-mix(in srgb, currentColor 8%, transparent)); }
+.duel-card .mascot.sm { width: 50px; height: 50px; margin-bottom: 2px; display: grid; place-items: center; }
+.duel-label { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.duel-name { display: flex; align-items: center; gap: 6px; max-width: 100%; font-weight: 700; font-size: 15px; }
+.duel-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slide .duel-time { font-size: 22px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.vs { position: absolute; left: 50%; top: 40px; transform: translate(-50%, -50%); width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #5b21b6; font-weight: 900; font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+.rt-rank { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.rt-title { font-size: 12px; font-weight: 700; opacity: .75; }
+.rt-row { display: grid; grid-template-columns: 14px 22px minmax(0, 72px) 1fr auto; align-items: center; gap: 8px; font-size: 13px; }
+.rt-pos { font-weight: 800; opacity: .6; text-align: center; }
+.rt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rt-track { height: 10px; border-radius: 6px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
+.rt-track i { display: block; height: 100%; width: 0; border-radius: 6px; transition: width 1s cubic-bezier(.2, .8, .2, 1); }
+.rt-t { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.record { gap: 10px; }
+.rec-line { display: flex; align-items: center; gap: 8px; }
+.rec-chip { flex-shrink: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 10px; border-radius: 12px 12px 12px 3px; background: var(--c); color: #fff; font-size: 13px; font-weight: 700; }
+.rec-chip:last-child { border-radius: 12px 12px 3px 12px; }
+.rec-gap { position: relative; isolation: isolate; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; font-size: 13px; white-space: nowrap; }
+.rec-gap::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed color-mix(in srgb, currentColor 45%, transparent); z-index: -1; }
+.rec-gap b { padding: 3px 8px; border-radius: 10px; background: color-mix(in srgb, currentColor 16%, #5b21b6); }
+.slide .rt-h { font-size: 26px; line-height: 1.15; }
+.rec-note { font-size: 13px; opacity: .85; }

@@ -288,7 +288,8 @@ function computeStats(msgs) {
   }
   const greet = GREET.filter(g => gt[g.k]).map(g => {
     const top = [...P.values()].reduce((a, b) => ((b.g[g.k] || 0) > (a.g[g.k] || 0) ? b : a));
-    return { icon: g.icon, label: g.label, total: gt[g.k], who: top.name, n: top.g[g.k] };
+    const by = [...P.values()].filter(p => p.g[g.k]).map(p => [p.name, p.g[g.k]]).sort((a, b) => b[1] - a[1]);
+    return { icon: g.icon, label: g.label, total: gt[g.k], who: top.name, n: top.g[g.k], by };
   }).sort((a, b) => b.total - a.total);
   let busiest = { d: dn[0], n: 0 };
   for (const [d, n] of days) if (n > busiest.n) busiest = { d, n };
@@ -464,7 +465,7 @@ function buildSlides(S, year) {
   }
 
   // 4. Paling cerewet: podium 3 besar + daftar sisanya
-  const initials = name => esc(name.split(/s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
+  const initials = name => esc(name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]).join('').toUpperCase() || '?');
   const inkOn = c => (c === '#facc15' ? '#2b2100' : '#ffffff');
   const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="background: ${personColor(p.name)}; color: ${inkOn(personColor(p.name))}">${initials(p.name)}</span>`;
   add('t-coral', `
@@ -514,21 +515,45 @@ function buildSlides(S, year) {
     .map(p => ({ name: p.name, t: median(p.rt) }))
     .sort((a, b) => a.t - b.t);
   if (S.longest) {
-    const card = (title, name, time, icon) => `
-      <div class="box box-mascot">
-        <div>
-          <p class="kicker">${title}</p>
-          <p class="big">${esc(name)}</p>
-          <p>${time}</p>
-        </div>
+    const duelCard = (r, label, icon, cls) => `
+      <div class="duel-card ${cls}">
         ${mascot(icon, 'sm')}
+        <p class="duel-label">${label}</p>
+        <p class="duel-name">${avatar(r, 'xs')}<span>${esc(r.name)}</span></p>
+        <p class="duel-time">${rtDur(r.t)}</p>
       </div>`;
+    // Waktu bales di bawah 10 menit ditulis sampai detik, biar beda tipis tetap kelihatan
+    const rtDur = min => { const sec = Math.round(min * 60); return min >= 10 ? dur(min) : sec < 60 ? sec + ' detik' : Math.floor(sec / 60) + ' mnt ' + (sec % 60) + ' dtk'; };
+    const maxT = rep.length ? rep[rep.length - 1].t : 0;
+    const L = S.longest;
     add('t-purple', `
       <p class="kicker">Urusan bales chat</p>
-      ${rep.length >= 2 ? card('Paling cepet bales', rep[0].name, `biasanya <b>${dur(rep[0].t)}</b>`, 'bolt')
-        + card('Paling lama bales', rep[rep.length - 1].name, `biasanya <b>${dur(rep[rep.length - 1].t)}</b>`, 'turtle') : ''}
-      ${card('Rekor chat terlama dibales', S.longest.who, `baru bales <b>${esc(S.longest.to)}</b> setelah <b>${durLong(S.longest.gap)}</b>`, 'hourglass')}
-      <p class="muted">Rekor terjadi pada chat tanggal ${fmtDate(S.longest.at, { month: 'long' })}.</p>`);
+      <h2 class="rt-h">Siapa yang gercep, siapa yang ngilang?</h2>
+      ${rep.length >= 2 ? `<div class="duel">
+        ${duelCard(rep[0], 'Paling gercep', 'bolt', 'fast')}
+        <span class="vs">VS</span>
+        ${duelCard(rep[rep.length - 1], 'Paling santai', 'turtle', 'slow')}
+      </div>
+      <div class="rt-rank">
+        <p class="rt-title">Biasanya bales dalam…</p>
+        ${rep.slice(0, 6).map((r, i) => `
+          <div class="rt-row">
+            <span class="rt-pos">${i + 1}</span>
+            ${avatar(r, 'xs')}
+            <span class="rt-name">${esc(r.name)}</span>
+            <div class="rt-track"><i data-w="${maxT ? Math.max(6, (r.t / maxT) * 100) : 100}" style="background: ${personColor(r.name)}"></i></div>
+            <b class="rt-t">${rtDur(r.t)}</b>
+          </div>`).join('')}
+      </div>` : ''}
+      <div class="box record">
+        <p class="kicker">Rekor nunggu terlama</p>
+        <div class="rec-line">
+          <span class="rec-chip" style="--c: ${personColor(L.to)}">${esc(L.to)}</span>
+          <span class="rec-gap">${mascot('hourglass', 'xs')}<b>${durLong(L.gap)}</b></span>
+          <span class="rec-chip" style="--c: ${personColor(L.who)}">${esc(L.who)}</span>
+        </div>
+        <p class="rec-note"><b>${esc(L.to)}</b> chat tanggal ${fmtDate(L.at, { month: 'long' })}, <b>${esc(L.who)}</b> baru bales ${durLong(L.gap)} kemudian.</p>
+      </div>`);
   }
 
   // 5. Jam paling rame
@@ -678,6 +703,16 @@ function buildSlides(S, year) {
       ${S.edited ? '' : '<p class="muted">Nggak ada pesan edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
   }
 
+  // Bar porsi per orang, dipakai di slide sapaan, emoji & kata
+  const paint = w => `background: ${personColor(w)}`;
+  const parts = (who, n) => { // 4 pemakai teratas + sisanya
+    const top = who.slice(0, 4), rest = n - top.reduce((a, [, c]) => a + c, 0);
+    return rest > 0 ? [...top, ['Lainnya', rest]] : top;
+  };
+  // Label di dalam potongan bar: "jumlah · persen" kalau muat, cuma persen kalau sempit, kosong kalau terlalu kecil
+  const segLabel = (c, n, [full, only]) => { const p = (c / n) * 100; return p >= full ? `${fmt(c)} · ${Math.round(p)}%` : p >= only ? `${Math.round(p)}%` : ''; };
+  const bar = (ps, n, fit = [20, 8]) => `<div class="share">${ps.map(([w, c]) => `<span style="flex: ${c}; ${paint(w)}; color: ${inkOn(personColor(w))}" title="${esc(w)} · ${fmt(c)} · ${pct(c, n)}%">${segLabel(c, n, fit)}</span>`).join('')}</div>`;
+
   // Sapaan & kata andalan
   if (S.greet.length) {
     add('t-green', `
@@ -688,8 +723,10 @@ function buildSlides(S, year) {
           <span class="g-ico">${g.icon}</span>
           <div><b>${g.label}</b><small>paling sering: ${esc(g.who)} (${fmt(g.n)}×)</small></div>
           <span class="g-n">${fmt(g.total)}×</span>
+          <div class="g-share">${bar(parts(g.by, g.total), g.total, [20, 8])}</div>
         </div>`).join('')}
-      </div>`);
+      </div>
+      <div class="share-lg">${S.people.slice(0, 6).map(p => `<span><i style="${paint(p.name)}"></i>${esc(p.name)}</span>`).join('')}${S.people.length > 6 ? `<span><i style="${paint('')}"></i>Lainnya</span>` : ''}</div>`);
   }
 
   // Link & media
@@ -713,16 +750,6 @@ function buildSlides(S, year) {
       <div class="chips">${Object.entries(S.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="chip"><span class="e">${KIND[k][0]}</span>${KIND[k][1]} ${fmt(n)}</span>`).join('')}</div>
       ${topM ? `<p class="muted">Paling banyak media di bulan ${MON[topM[0] % 12]} ${Math.floor(topM[0] / 12)}: ${fmt(topM[1])} media.</p>` : ''}` : ''}`);
   }
-
-  // Bar porsi per orang, dipakai di slide emoji & kata
-  const paint = w => `background: ${personColor(w)}`;
-  const parts = (who, n) => { // 4 pemakai teratas + sisanya
-    const top = who.slice(0, 4), rest = n - top.reduce((a, [, c]) => a + c, 0);
-    return rest > 0 ? [...top, ['Lainnya', rest]] : top;
-  };
-  // Label di dalam potongan bar: "jumlah · persen" kalau muat, cuma persen kalau sempit, kosong kalau terlalu kecil
-  const segLabel = (c, n, [full, only]) => { const p = (c / n) * 100; return p >= full ? `${fmt(c)} · ${Math.round(p)}%` : p >= only ? `${Math.round(p)}%` : ''; };
-  const bar = (ps, n, fit = [20, 8]) => `<div class="share">${ps.map(([w, c]) => `<span style="flex: ${c}; ${paint(w)}; color: ${inkOn(personColor(w))}" title="${esc(w)} · ${fmt(c)} · ${pct(c, n)}%">${segLabel(c, n, fit)}</span>`).join('')}</div>`;
 
   // 7. Emoji + porsi pemakainya
   if (S.emojis.length) {
@@ -856,11 +883,13 @@ function closeStory() {
   $('#home').hidden = false;
 }
 
+const ENTERS = ['up', 'left', 'zoom', 'right', 'blur', 'drop', 'flip', 'tilt']; // gaya animasi masuk, bergiliran per slide
 function go(i) {
   if (i < 0 || i >= slides.length) return;
   cur = i;
   const frame = $('#frame'), slide = $('#slide');
   frame.className = 'frame ' + slides[i].theme;
+  slide.dataset.enter = ENTERS[i % ENTERS.length];
   slide.innerHTML = slides[i].html;
   emojify(slide);
   animateEmoji(slide);
