@@ -40,7 +40,7 @@ Chart per jam tetap memakai jam asli.
 
 | Slide | Isinya |
 |---|---|
-| Total pesan | Jumlah pesan dalam bubble chat, rincian per orang, dan tumpukan buku (1 buku = 1.000 pesan) |
+| Total pesan | Jumlah semua pesan (ditampilkan di dalam bubble chat ala WhatsApp), rincian per orang, dan tumpukan buku (1 buku = 1.000 pesan) |
 | Konsistensi | Jumlah hari aktif dan streak terpanjang |
 | Kalender chat | Jumlah pesan per hari. Tanggalnya bisa diklik |
 | Hari paling sepi | Jeda terpanjang tanpa chat, plus 5 pesan terakhir sebelum hening |

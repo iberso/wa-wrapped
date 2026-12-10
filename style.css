@@ -159,6 +159,9 @@ body { background: #f3eee3; }
   padding: 72px 28px 52px;
   display: flex; flex-direction: column; justify-content: safe center;
   gap: 14px; overflow-y: auto;
+  /* isi yang di-scroll memudar sebelum masuk area header (garis progres + nama akun) */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 58px, #000 74px);
+          mask-image: linear-gradient(to bottom, transparent 58px, #000 74px);
 }
 .slide > * { animation: up .6s both; }
 .slide > *:nth-child(2) { animation-delay: .08s; }
@@ -739,7 +742,7 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 @media (prefers-reduced-motion: reduce) { .rk-bub { transition: none; } }
 
 /* ---------- Doksli: bingkai cuplikan riwayat chat ---------- */
-.doksli { border-radius: 16px; overflow: hidden; background: #0b141a; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+.doksli { flex-shrink: 0; border-radius: 16px; overflow: hidden; background: #0b141a; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
 .doksli-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #202c33; color: #e9edef; }
 .doksli-ava { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: #25D366; color: #0b141a; font-weight: 800; font-size: 14px; }
 .doksli-head b { display: block; font-size: 15px; line-height: 1.2; }
@@ -802,3 +805,6 @@ img.emoji { height: 1em; width: 1em; margin: 0 .05em 0 .1em; vertical-align: -0.
 .mascot.ghost-peek { position: absolute; z-index: 0; right: -84px; top: -30px; width: 118px; animation: gp-rise 1.4s cubic-bezier(.2, .8, .2, 1) .6s both; }
 @keyframes gp-rise { from { opacity: 0; transform: translate(-46px, 40px) scale(.55) rotate(-12deg); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .ghost-bubble, .mascot.ghost-peek { animation: none; } }
+
+/* Konsistensi: rentang tanggal streak terpanjang */
+.streak-range { font-size: 14px; opacity: .8; margin-top: 2px; }

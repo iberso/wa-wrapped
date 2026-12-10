@@ -282,10 +282,10 @@ function computeStats(msgs) {
   }
 
   const dn = [...days.keys()].sort((a, b) => a - b);
-  let streak = 1, run = 1;
+  let streak = 1, run = 1, streakEnd = dn[0];
   for (let i = 1; i < dn.length; i++) {
     run = dn[i] - dn[i - 1] === 1 ? run + 1 : 1;
-    streak = Math.max(streak, run);
+    if (run > streak) { streak = run; streakEnd = dn[i]; }
   }
   closeSes();
   for (const w of openOf.values()) P.get(w).first++;
@@ -315,11 +315,13 @@ function computeStats(msgs) {
     total: msgs.length, hasSec: msgs.some(m => m.d.getSeconds()), words, media, deleted, laugh, hours, wd, streak, days, longest,
     edited, openDays: openOf.size, session: bestSes, silence, months, mediaM, kinds, linkTotal, questions, greet,
     activeDays: days.size,
+    streakFrom: streakEnd - streak + 1, streakTo: streakEnd, // nomor hari (dayNum)
     spanDays: dn[dn.length - 1] - dn[0] + 1,
     first: msgs[0].d, last: msgs[msgs.length - 1].d,
     busiest: { date: new Date(busiest.d * 864e5), n: busiest.n },
     // 5 pesan terakhir sebelum periode hening
     silenceMsgs: silence ? (k => msgs.slice(Math.max(0, k - 5), k))(msgs.findIndex(m => dayOf(m.d) >= silence.backDay)) : [],
+    resumeMsgs: silence ? (k => msgs.slice(k, k + 3))(msgs.findIndex(m => dayOf(m.d) >= silence.backDay)) : [], // 3 pesan pertama setelah hening
     busiestMsgs: msgs.filter(m => dayOf(m.d) === busiest.d).slice(0, 10),
     busiestWho: sorted(msgs.filter(m => dayOf(m.d) === busiest.d).reduce((mp, m) => (inc(mp, m.who), mp), new Map())),
     sessionMsgs: bestSes ? msgs.filter(m => m.d >= bestSes.start && m.d <= bestSes.end).slice(0, 10) : [],
@@ -349,13 +351,13 @@ function awards(S) {
 
   const avgW = x => x.w / Math.max(1, x.n - x.media);
   p = pick(ps, avgW);
-  out.push({ icon: '📜', title: 'Si paling panjang ngetik', name: p.name, detail: `Rata-rata ${avgW(p).toFixed(1).replace('.', ',')} kata per pesan` });
+  out.push({ icon: '📜', title: 'Si paling panjang ngetik', name: p.name, detail: `Rata-rata ${avgW(p).toFixed(1).replace('.', ',')} kata per bubble chat` });
 
   p = pick(ps, x => x.night);
-  if (p.night) out.push({ icon: '🦇', title: 'Si paling kalong', name: p.name, detail: `${fmt(p.night)} pesan antara jam 00.00–04.00` });
+  if (p.night) out.push({ icon: '🦇', title: 'Si paling kalong', name: p.name, detail: `${fmt(p.night)} bubble chat antara jam 00.00–04.00` });
 
   p = pick(ps, x => x.laugh);
-  if (p.laugh) out.push({ icon: '🤣', title: 'Si paling receh', name: p.name, detail: `Ketawa di ${fmt(p.laugh)} pesan` });
+  if (p.laugh) out.push({ icon: '🤣', title: 'Si paling receh', name: p.name, detail: `Ketawa di ${fmt(p.laugh)} bubble chat` });
 
   p = pick(ps, x => x.media);
   if (p.media) out.push({ icon: '📸', title: 'Si paling rajin kirim media', name: p.name, detail: `${fmt(p.media)} foto, video, atau stiker` });
@@ -384,11 +386,11 @@ function buildSlides(S, year) {
   const monthColor = mo => `hsl(${mo * 30}, 70%, 36%)`;
 
   // Gelembung chat ala WhatsApp, dipakai di hari paling sepi, hari paling heboh, dan obrolan terpanjang
-  const clip = t => t.length < 80 && RE_MEDIA.test(t) ? '📎 Media' : RE_DEL.test(t) ? '🚫 Pesan dihapus'
+  const clip = t => t.length < 80 && RE_MEDIA.test(t) ? '📎 Media' : RE_DEL.test(t) ? '🚫 Bubble chat dihapus'
     : (t.length > 90 ? t.slice(0, 88) + '…' : t) || '…';
   // Dibungkus header "Doksli" (dokumentasi asli) ala layar chat, biar jelas ini cuplikan riwayat chat beneran
   const chatBubbles = (list, withDate = false) => `<div class="doksli">
-      <div class="doksli-head"><span class="doksli-ava">D</span><div><b>Doksli</b><small>dokumentasi asli · ${fmt(list.length)} pesan</small></div></div>
+      <div class="doksli-head"><span class="doksli-ava">D</span><div><b>Doksli</b><small>dokumentasi asli · ${fmt(list.length)} bubble chat</small></div></div>
       <div class="chat">${list.map(m => `
         <div class="bubble">
           <b style="color: color-mix(in srgb, ${personColor(m.who)} 55%, white)">${esc(m.who)}</b>
@@ -424,25 +426,27 @@ function buildSlides(S, year) {
   const bookStack = Array.from({ length: shown }, (_, i) => `<span class="book" style="--i: ${i}; --c: ${BOOK_COL[i % BOOK_COL.length]}; --w: ${78 + ((i * 37) % 20)}%; --x: ${((i * 53) % 13) - 6}px; --r: ${((i * 29) % 7) - 3}deg"></span>`).join('');
   add('t-green', `
     <div class="total-bubble">
-      <span class="tb-label">Total pesan ${esc(yearTxt)}</span>
+      <span class="tb-label">Total bubble chat ${esc(yearTxt)}</span>
       <div class="num" data-count="${S.total}">0</div>
-      <span class="tb-foot">pesan terkirim <i class="tb-ticks" aria-label="terbaca">✓✓</i></span>
+      <span class="tb-foot">bubble chat terkirim <i class="tb-ticks" aria-label="terbaca">✓✓</i></span>
     </div>
     ${whoStrip(byPeople(p => p.n), '', 'Dikirim oleh')}
     <div class="book-row">
       <div class="books" aria-hidden="true">${books > shown ? `<span class="books-more">+${fmt(books - shown)}</span>` : ''}${bookStack}</div>
-      <p>Itu sekitar <b>${fmt(S.words)}</b> kata, kira-kira setebal <b>${fmt(pages)}</b> halaman. Kalau 1 buku isinya 1.000 pesan, chat kalian udah jadi <b>${fmt(books)} buku</b>.</p>
+      <p>Itu sekitar <b>${fmt(S.words)}</b> kata, kira-kira setebal <b>${fmt(pages)}</b> halaman. Kalau 1 buku isinya 1.000 bubble chat, chat kalian udah jadi <b>${fmt(books)} buku</b>.</p>
     </div>
-    <p class="muted">Rata-rata ${fmt(S.total / S.activeDays)} pesan per hari aktif · ${fmt(S.media)} media · ${fmt(S.deleted)} pesan dihapus 👀</p>`);
+    <p class="muted">Rata-rata ${fmt(S.total / S.activeDays)} bubble chat per hari aktif · ${fmt(S.media)} media · ${fmt(S.deleted)} bubble chat dihapus 👀</p>`);
 
   // 3. Konsistensi
+  const utcDate = d => fmtDate(new Date(d * 864e5), { timeZone: 'UTC' });
   add('t-purple', `
     <p class="kicker">Konsistensi</p>
     <p class="big">Kalian ngobrol di</p>
     <div class="num" data-count="${S.activeDays}">0</div>
     <p class="big">dari ${fmt(S.spanDays)} hari</p>
     ${whoStrip(byPeople(p => p.dayset.size), ' hari', 'Hari aktif per orang')}
-    <div class="box"><p class="kicker">Streak terpanjang</p><div class="streak"><span class="flame" aria-hidden="true"><i class="ember"></i><i class="ember"></i><i class="ember"></i>🔥</span><p class="big">${fmt(S.streak)} hari berturut-turut</p></div></div>`);
+    <div class="box"><p class="kicker">Streak terpanjang</p><div class="streak"><span class="flame" aria-hidden="true"><i class="ember"></i><i class="ember"></i><i class="ember"></i>🔥</span><p class="big">${fmt(S.streak)} hari berturut-turut</p></div>
+      <p class="streak-range">${utcDate(S.streakFrom)} – ${utcDate(S.streakTo)}</p></div>`);
 
   // Kalender: buka di bulan yang ada hari paling hebohnya
   const monthIdx = d => d.getUTCFullYear() * 12 + d.getUTCMonth();
@@ -476,7 +480,8 @@ function buildSlides(S, year) {
         <p class="big">${fmtDate(sl.from, { ...utc, year: undefined })} – ${fmtDate(sl.to, utc)}</p>
         ${sl.back ? `<p>Yang akhirnya buka obrolan lagi: <b>${esc(sl.back)}</b> 👋</p>` : ''}
       </div>
-      ${S.silenceMsgs.length ? `<p class="kicker">Pesan terakhir sebelum hening</p>${chatBubbles(S.silenceMsgs, true)}` : ''}`);
+      ${S.silenceMsgs.length ? `<p class="kicker">Bubble chat terakhir sebelum hening</p>${chatBubbles(S.silenceMsgs, true)}` : ''}
+      ${S.resumeMsgs.length ? `<p class="kicker">Gimana obrolan dimulai lagi</p>${chatBubbles(S.resumeMsgs, true)}` : ''}`);
   }
 
   // Bulan paling rame
@@ -501,16 +506,16 @@ function buildSlides(S, year) {
     add('t-yellow', `
       <p class="kicker">Bulan paling rame</p>
       <h2>${mTop.name} ${mTop.y}</h2>
-      <p class="big">${fmt(mTop.n)} pesan</p>
-      ${whoStrip(byPeople(p => p.mon.get(mTop.k) || 0), '', `Pesan di ${mTop.name} ${mTop.y}`)}
-      <div class="hours${ms.length > 120 ? ' dense xdense' : ms.length > 24 ? ' dense' : ''}">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" style="background: ${monthColor(MON.indexOf(x.name))}; opacity: ${x === mTop ? 1 : .7}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} pesan"></span>`).join('')}</div>
+      <p class="big">${fmt(mTop.n)} bubble chat</p>
+      ${whoStrip(byPeople(p => p.mon.get(mTop.k) || 0), '', `Bubble chat di ${mTop.name} ${mTop.y}`)}
+      <div class="hours${ms.length > 120 ? ' dense xdense' : ms.length > 24 ? ' dense' : ''}">${ms.map(x => `<span class="${x === mTop ? 'hi' : ''}" style="background: ${monthColor(MON.indexOf(x.name))}; opacity: ${x === mTop ? 1 : .7}" data-h="${(x.n / mTop.n) * 100}" title="${x.name} ${x.y} · ${fmt(x.n)} bubble chat"></span>`).join('')}</div>
       ${few
         ? `<div class="hours-lbl few">${ms.map(x => `<span>${x.name.slice(0, 3)}</span>`).join('')}</div>`
         : `<div class="year-axis">${yearTicks(ms)}</div>`}
       <div class="box">
         <p class="kicker">Bulan paling sepi</p>
         <p class="big">${mLow.name} ${mLow.y}</p>
-        <p><b>${fmt(mLow.n)}</b> pesan</p>
+        <p><b>${fmt(mLow.n)}</b> bubble chat</p>
       </div>`);
   }
 
@@ -522,8 +527,8 @@ function buildSlides(S, year) {
       <div class="talk-wrap" style="--p1: ${personColor(t0.name)}; --p2: ${personColor(t1.name)}">${mascot('talk')}</div>
       <div class="chatty-who">
         <h2>${esc(t0.name)}</h2>
-        <p><b>${fmt(t0.n)}</b> pesan · <b>${pct(t0.n, S.total)}%</b> dari semua chat</p>
-        <p class="muted">Rata-rata ${fmt(t0.n / Math.max(1, t0.dayset.size))} pesan tiap hari dia muncul</p>
+        <p><b>${fmt(t0.n)}</b> bubble chat · <b>${pct(t0.n, S.total)}%</b> dari semua chat</p>
+        <p class="muted">Rata-rata ${fmt(t0.n / Math.max(1, t0.dayset.size))} bubble chat tiap hari dia muncul</p>
       </div>
     </div>
     <div class="chat-rank">${top.map((p, i) => `
@@ -546,7 +551,7 @@ function buildSlides(S, year) {
       <p class="kicker">Hantu grup</p>
       <div class="ghost-hero">
         <div class="ghost-bubble">
-          <span class="tb-label">Pesan dari ${esc(q.name)}</span>
+          <span class="tb-label">Bubble chat dari ${esc(q.name)}</span>
           <div class="num" data-count="${q.n}">0</div>
           <span class="gb-foot">terakhir dilihat ${fmtDate(q.seen)}</span>
         </div>
@@ -554,7 +559,7 @@ function buildSlides(S, year) {
       </div>
       <div><h2>${esc(q.name)}</h2><p class="big">Paling jarang bersuara</p></div>
       <div class="box">
-        <p>Cuma kirim <b>${fmt(q.n)}</b> pesan (${(q.n / S.total * 100).toFixed(1).replace('.', ',')}% dari semua chat). Rata-rata per orang <b>${fmt(avgN)}</b> pesan.</p>
+        <p>Cuma kirim <b>${fmt(q.n)}</b> bubble chat (${(q.n / S.total * 100).toFixed(1).replace('.', ',')}% dari semua chat). Rata-rata per orang <b>${fmt(avgN)}</b> bubble chat.</p>
         <p>Muncul di <b>${fmt(q.dayset.size)}</b> dari ${fmt(S.activeDays)} hari aktif.</p>
         <p class="muted">Terakhir ngomong ${fmtDate(q.seen)}</p>
         ${q.maxGap > 1 ? `<p class="muted">Pernah ngilang ${fmt(q.maxGap)} hari sejak ${fmtDate(new Date(q.gapFrom * 864e5), { timeZone: 'UTC' })}</p>` : ''}
@@ -629,16 +634,16 @@ function buildSlides(S, year) {
     </div>
     <p class="big">${persona[0]}</p>
     <p class="muted">${persona[1]}</p>
-    ${whoStrip(byPeople(p => p.hr[h]), '', `Pesan jam ${pad(h)}.00`)}
-    <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" style="background: ${hourColor(i)}; opacity: ${i === h ? 1 : .6}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} pesan"></span>`).join('')}</div>
+    ${whoStrip(byPeople(p => p.hr[h]), '', `Bubble chat jam ${pad(h)}.00`)}
+    <div class="hours">${S.hours.map((v, i) => `<span class="${i === h ? 'hi' : ''}" style="background: ${hourColor(i)}; opacity: ${i === h ? 1 : .6}" data-h="${(v / maxH) * 100}" title="${pad(i)}.00 · ${v} bubble chat"></span>`).join('')}</div>
     <div class="hours-lbl"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>`);
 
   // Breakdown per jam: rata-rata dibagi jumlah hari aktif
   const avg = v => (v / S.activeDays).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   add('t-navy', `
     <p class="kicker">Breakdown per jam</p>
-    <p class="big">Rata-rata ${avg(S.total / 24)} pesan per jam</p>
-    <p class="muted">Angka besar = rata-rata pesan per hari aktif di jam itu. Angka kecil = total pesan.</p>
+    <p class="big">Rata-rata ${avg(S.total / 24)} bubble chat per jam</p>
+    <p class="muted">Angka besar = rata-rata bubble chat per hari aktif di jam itu. Angka kecil = total bubble chat.</p>
     <div class="per-hour">${S.hours.map((v, i) => `
       <div class="ph${i === h ? ' hi' : ''}">
         <span>${pad(i)}.00</span>
@@ -653,7 +658,7 @@ function buildSlides(S, year) {
   add('t-yellow', `
     <p class="kicker">Hari favorit</p>
     <h2>${DAYS[S.topWd]}</h2>
-    ${whoStrip(byPeople(p => p.wdc[S.topWd]), '', `Pesan di hari ${DAYS[S.topWd]}`)}
+    ${whoStrip(byPeople(p => p.wdc[S.topWd]), '', `Bubble chat di hari ${DAYS[S.topWd]}`)}
     <div class="rank">${[1, 2, 3, 4, 5, 6, 0].map(d => `
       <div class="rank-row" style="grid-template-columns: 70px 1fr auto;">
         <span class="name">${DAYS[d]}</span>
@@ -664,7 +669,7 @@ function buildSlides(S, year) {
     <div class="box">
       <p class="kicker">Hari paling heboh</p>
       <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
-      <p><b>${fmt(S.busiest.n)}</b> pesan dalam sehari. Ada apa tuh? 👀</p>
+      <p><b>${fmt(S.busiest.n)}</b> bubble chat dalam sehari. Ada apa tuh? 👀</p>
     </div>`);
 
   // 10 pesan pertama di hari paling heboh, biar tahu konteksnya
@@ -673,7 +678,7 @@ function buildSlides(S, year) {
       <p class="kicker">Ada apa di hari paling heboh?</p>
       <p class="big">${fmtDate(S.busiest.date, { weekday: 'long', month: 'long', timeZone: 'UTC' })}</p>
       ${whoStrip(S.busiestWho, '', 'Yang ngobrol hari itu')}
-      <p class="muted">${S.busiestMsgs.length} pesan pertama hari itu, dari total ${fmt(S.busiest.n)} pesan</p>
+      <p class="muted">${S.busiestMsgs.length} bubble chat pertama hari itu, dari total ${fmt(S.busiest.n)} bubble chat</p>
       ${chatBubbles(S.busiestMsgs)}`);
   }
 
@@ -689,14 +694,14 @@ function buildSlides(S, year) {
       <div class="box">
         <p class="big">${fmtDate(ss.start, { weekday: 'long', month: 'long' })}</p>
         <p>Jam <b>${clock(ss.start)}</b> sampai <b>${clock(ss.end)}</b></p>
-        <p><b>${fmt(ss.n)}</b> pesan tanpa jeda lebih dari 30 menit</p>
+        <p><b>${fmt(ss.n)}</b> bubble chat tanpa jeda lebih dari 30 menit</p>
       </div>
       ${whoStrip(sw, '', 'Yang ikut ngobrol')}`);
     if (S.sessionMsgs.length) {
       add('t-dark', `
         <p class="kicker">Gimana obrolan terpanjang dimulai?</p>
         <p class="big">${fmtDate(ss.start, { weekday: 'long', month: 'long' })}, jam ${clock(ss.start)}</p>
-        <p class="muted">${S.sessionMsgs.length} pesan pertama, dari total ${fmt(ss.n)} pesan di obrolan itu</p>
+        <p class="muted">${S.sessionMsgs.length} bubble chat pertama, dari total ${fmt(ss.n)} bubble chat di obrolan itu</p>
         ${chatBubbles(S.sessionMsgs)}`);
     }
   }
@@ -729,12 +734,12 @@ function buildSlides(S, year) {
   if (qa || ya) {
     add('t-pink', `
       <p class="kicker">Tanya jawab</p>
-      <p class="big">${fmt(S.questions)} pesan berisi tanda tanya ❓</p>
+      <p class="big">${fmt(S.questions)} bubble chat berisi tanda tanya ❓</p>
       ${whoStrip(byPeople(p => p.q), '', 'Yang nanya')}
       ${qa ? `<div class="box">
         <p class="kicker">Si paling banyak tanya</p>
         <p class="big">${esc(qa.name)}</p>
-        <p><b>${pct(qa.q, qa.n)}%</b> pesannya pakai tanda tanya (${fmt(qa.q)} kali)</p>
+        <p><b>${pct(qa.q, qa.n)}%</b> bubble chatnya pakai tanda tanya (${fmt(qa.q)} kali)</p>
       </div>` : ''}
       ${ya ? `<div class="box">
         <p class="kicker">Paling sering dijawab "iya"</p>
@@ -749,21 +754,21 @@ function buildSlides(S, year) {
     const worst = key => S.people.filter(p => p[key] > 0).reduce((a, b) => (b[key] > a[key] ? b : a), { [key]: 0 });
     const ed = worst('edit'), de = worst('del');
     add('t-coral', `
-      <p class="kicker">Edit &amp; hapus pesan</p>
+      <p class="kicker">Edit &amp; hapus bubble chat</p>
       <p class="big">Ada yang disesali, ada yang cuma typo 👀</p>
       ${S.edited ? `<div class="box">
-        <p class="kicker">✏️ Si paling sering edit pesan</p>
+        <p class="kicker">✏️ Si paling sering edit bubble chat</p>
         <p class="big">${esc(ed.name)}</p>
-        <p><b>${fmt(ed.edit)}</b> pesan diedit (${pct(ed.edit, ed.n)}% dari pesannya). Total ${fmt(S.edited)} pesan diedit.</p>
+        <p><b>${fmt(ed.edit)}</b> bubble chat diedit (${pct(ed.edit, ed.n)}% dari bubble chatnya). Total ${fmt(S.edited)} bubble chat diedit.</p>
         ${whoStrip(byPeople(p => p.edit))}
       </div>` : ''}
       ${S.deleted ? `<div class="box">
-        <p class="kicker">🗑️ Si paling sering hapus pesan</p>
+        <p class="kicker">🗑️ Si paling sering hapus bubble chat</p>
         <p class="big">${esc(de.name)}</p>
-        <p><b>${fmt(de.del)}</b> pesan dihapus (${pct(de.del, de.n)}% dari pesannya). Total ${fmt(S.deleted)} pesan dihapus.</p>
+        <p><b>${fmt(de.del)}</b> bubble chat dihapus (${pct(de.del, de.n)}% dari bubble chatnya). Total ${fmt(S.deleted)} bubble chat dihapus.</p>
         ${whoStrip(byPeople(p => p.del))}
       </div>` : ''}
-      ${S.edited ? '' : '<p class="muted">Nggak ada pesan edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
+      ${S.edited ? '' : '<p class="muted">Nggak ada bubble chat edit yang terdeteksi. Ekspor dari versi WhatsApp lama biasanya nggak mencatat edit.</p>'}`);
   }
 
   // Bar porsi per orang, dipakai di slide sapaan, emoji & kata
@@ -846,7 +851,7 @@ function buildSlides(S, year) {
         </li>`).join('')}
       </ol>
       <div class="share-lg">${S.people.slice(0, 6).map(p => `<span><i style="${paint(p.name)}"></i>${esc(p.name)}</span>`).join('')}${S.people.length > 6 ? `<span><i style="${paint('')}"></i>Lainnya</span>` : ''}</div>
-      <p class="muted">Bonus: ada ${fmt(S.laugh)} pesan berisi ketawa (wkwk, haha, 😂).</p>`);
+      <p class="muted">Bonus: ada ${fmt(S.laugh)} bubble chat berisi ketawa (wkwk, haha, 😂).</p>`);
   }
 
   // 9. Penghargaan
@@ -880,17 +885,17 @@ function buildSlides(S, year) {
         <p>${fmtDate(S.first)} – ${fmtDate(S.last)}</p>
       </div>
       <div class="rc-sep"></div>
-      <p class="rc-sub">Pesan per orang</p>
+      <p class="rc-sub">Bubble chat per orang</p>
       ${S.people.slice(0, 6).map(p => row(esc(p.name), fmt(p.n))).join('')}
       ${others.length ? row(`Lainnya (${fmt(others.length)} orang)`, fmt(others.reduce((n, p) => n + p.n, 0))) : ''}
       <div class="rc-sep"></div>
-      ${row('TOTAL PESAN', fmt(S.total), 'rc-total')}
+      ${row('TOTAL BUBBLE CHAT', fmt(S.total), 'rc-total')}
       <div class="rc-sep"></div>
       ${row('Kata', fmt(S.words))}
       ${row('Hari aktif', fmt(S.activeDays))}
       ${row('Streak', fmt(S.streak) + ' hari')}
       ${row('Media', fmt(S.media))}
-      ${row('Pesan dihapus', fmt(S.deleted))}
+      ${row('Bubble chat dihapus', fmt(S.deleted))}
       ${row('Jam rame', pad(S.topHour) + '.00')}
       ${row('Hari favorit', DAYS[favDay])}
       ${row('Paling cerewet', esc(top[0].name))}
@@ -924,7 +929,7 @@ function renderCalendar() {
     const level = n ? Math.ceil((n / cal.max) * 4) : 0;
     total += n;
     if (n) active++;
-    cells += `<button class="day l${level}${key === cal.sel ? ' sel' : ''}" data-day="${key}" aria-label="${i + 1}: ${n} pesan">
+    cells += `<button class="day l${level}${key === cal.sel ? ' sel' : ''}" data-day="${key}" aria-label="${i + 1}: ${n} bubble chat">
       <small>${i + 1}</small><b>${n ? fmt(n) : ''}</b></button>`;
   }
 
@@ -940,8 +945,8 @@ function renderCalendar() {
       ${cells}
     </div>
     <div class="box">
-      <p class="big">${selIn ? `${fmtDate(new Date(cal.sel * 864e5), { weekday: 'long', month: 'long', ...utc })}: ${fmt(cal.days.get(cal.sel) || 0)} pesan` : 'Pilih tanggal 👆'}</p>
-      <p class="muted">Bulan ini: ${fmt(total)} pesan dalam ${active} hari aktif</p>
+      <p class="big">${selIn ? `${fmtDate(new Date(cal.sel * 864e5), { weekday: 'long', month: 'long', ...utc })}: ${fmt(cal.days.get(cal.sel) || 0)} bubble chat` : 'Pilih tanggal 👆'}</p>
+      <p class="muted">Bulan ini: ${fmt(total)} bubble chat dalam ${active} hari aktif</p>
     </div>`;
 }
 
