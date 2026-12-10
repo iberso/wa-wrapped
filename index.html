@@ -6,7 +6,7 @@
   <title>WhatsApp Wrapped by tukutahu.tech</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <meta name="theme-color" content="#111B21">
+  <meta name="theme-color" content="#F3EEE3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
@@ -14,14 +14,16 @@
 <body>
 
   <main id="home" class="home">
-    <header class="brand">
-      <h1>WhatsApp <span>Wrapped</span></h1>
-      <p class="byline">by <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a></p>
+    <header class="mast">
+      <span>Edisi 2026 · Rekap obrolan tahunan</span>
+      <span class="byline">by <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a></span>
     </header>
-    <p class="sub">Drop file ekspor chat WhatsApp, lihat rekap obrolan kalian setahun ini.</p>
 
-    <section class="privacy-card" aria-label="Privasi">
-      <strong>🔒 Chat kamu tetap di perangkat kamu</strong>
+    <h1 class="title">WhatsApp<br><mark>Wrapped.</mark></h1>
+    <p class="lede">Siapa yang paling cerewet, jam berapa grup paling rame, siapa yang suka ngilang. Rekap obrolan kalian setahun, dibaca langsung dari file ekspor chat.</p>
+
+    <section class="privacy-band" aria-label="Privasi">
+      <p class="pb-big"><span class="pb-tag">Penting · privasi</span>Tidak ada yang diupload.<br>Tidak ada yang disimpan.</p>
       <ul>
         <li>File chat dibaca dan diproses <b>langsung di browser ini</b>, secara lokal.</li>
         <li>Isi chat <b>tidak diupload</b> dan <b>tidak disimpan di server</b> mana pun.</li>
@@ -30,45 +32,53 @@
       <small>Yang diunduh dari internet cuma font, animasi, dan gambar emoji. Isi chat kamu nggak ikut dikirim.</small>
     </section>
 
-    <label id="drop" class="drop" for="file">
-      <input type="file" id="file" accept=".txt,.zip" hidden>
-      <div class="drop-icon">⬆</div>
-      <strong>Drop file .txt atau .zip di sini</strong>
-      <span>atau klik untuk pilih file</span>
-    </label>
+    <ol class="steps">
+      <li class="step">
+        <span class="step-n">01</span>
+        <div class="step-body">
+          <h2>Ekspor chat</h2>
+          <p><b>Android:</b> buka chat → ⋮ → Lainnya → Ekspor chat → Tanpa media.</p>
+          <p><b>iPhone:</b> buka chat → ketuk nama kontak/grup → Ekspor Chat → Tanpa Media.</p>
+          <p class="fine">Hasilnya file <code>.txt</code> atau <code>.zip</code>. Dua-duanya bisa langsung dipakai.</p>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step-n">02</span>
+        <div class="step-body">
+          <h2>Taruh filenya di sini</h2>
+          <label id="drop" class="drop" for="file">
+            <input type="file" id="file" accept=".txt,.zip" hidden>
+            <strong>Drop file .txt / .zip</strong>
+            <span>atau klik untuk pilih file</span>
+          </label>
+          <p id="msg" class="msg"></p>
+          <div id="setup" class="setup" hidden>
+            <label class="year">Tahun
+              <select id="year"></select>
+            </label>
+            <button id="start" class="btn">Lihat Wrapped →</button>
+          </div>
+          <button id="demo" class="link-btn">Belum punya file? Coba pakai chat contoh →</button>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step-n">03</span>
+        <div class="step-body">
+          <h2>Atur jam mulai hari</h2>
+          <label class="setting">
+            <span>Hari dimulai jam</span>
+            <select id="dayStart"><option value="0">00.00</option><option value="1">01.00</option><option value="2">02.00</option><option value="3">03.00</option><option value="4">04.00</option><option value="5">05.00</option><option value="6">06.00</option><option value="7">07.00</option><option value="8">08.00</option><option value="9">09.00</option><option value="10">10.00</option><option value="11">11.00</option><option value="12">12.00</option></select>
+          </label>
+          <p>Chat sebelum jam ini dihitung sebagai hari sebelumnya. Cocok buat grup yang suka begadang.</p>
+          <p class="fine">Contoh: kalau diset 05.00, chat jam 02.00 Minggu dini hari masuk hitungan hari Sabtu. Dipakai untuk siapa yang buka &amp; tutup obrolan, kalender, streak, hari favorit, serta hari paling heboh &amp; paling sepi. Chart per jam tetap pakai jam asli.</p>
+        </div>
+      </li>
+    </ol>
 
-    <p id="msg" class="msg"></p>
-
-    <div id="setup" class="setup" hidden>
-      <label class="year">Tahun
-        <select id="year"></select>
-      </label>
-      <button id="start" class="btn">Lihat Wrapped ✨</button>
-    </div>
-
-    <section class="settings" aria-label="Pengaturan">
-      <strong>⚙️ Pengaturan</strong>
-      <label class="setting">
-        <span>
-          <b>Hari dimulai jam</b>
-          <small>Chat sebelum jam ini dihitung sebagai hari sebelumnya. Cocok buat grup yang suka begadang.</small>
-          <small class="hint-sm">💡 Contoh: kalau diset 05.00, chat jam 02.00 Minggu dini hari masuk hitungan hari Sabtu. Dipakai untuk siapa yang buka &amp; tutup obrolan, kalender, streak, hari favorit, serta hari paling heboh &amp; paling sepi. Chart per jam tetap pakai jam asli.</small>
-        </span>
-        <select id="dayStart"><option value="0">00.00</option><option value="1">01.00</option><option value="2">02.00</option><option value="3">03.00</option><option value="4">04.00</option><option value="5">05.00</option><option value="6">06.00</option><option value="7">07.00</option><option value="8">08.00</option><option value="9">09.00</option><option value="10">10.00</option><option value="11">11.00</option><option value="12">12.00</option></select>
-      </label>
-    </section>
-
-    <button id="demo" class="btn ghost">Coba pakai chat contoh</button>
-
-    <details class="howto">
-      <summary>Cara ekspor chat WhatsApp</summary>
-      <p><b>Android:</b> buka chat → ⋮ (titik tiga) → Lainnya → Ekspor chat → Tanpa media.</p>
-      <p><b>iPhone:</b> buka chat → ketuk nama kontak/grup → Ekspor Chat → Tanpa Media.</p>
-      <p>Hasilnya file <code>.txt</code> atau <code>.zip</code>. Dua-duanya bisa langsung di-drop di sini.</p>
-    </details>
-
-    <footer class="copyright">© 2026 WhatsApp Wrapped by <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a></footer>
-
+    <footer class="copyright">
+      <span>© 2026 WhatsApp Wrapped</span>
+      <a href="https://tukutahu.tech" target="_blank" rel="noopener">tukutahu.tech</a>
+    </footer>
   </main>
 
   <section id="story" class="story" hidden>
